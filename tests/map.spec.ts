@@ -13,6 +13,11 @@ function workspace(id: string, name: string, categories: MapCategoryRef[], assig
   return { id, name, categories, assignments }
 }
 
+/** Two categories holding alpha and zeta, for the scope cases at the end of the file. */
+function scopedWorkspace(): WorkspaceSave {
+  return workspace('w1', '甲套', [{ id: 'b', name: '乙' }, { id: 'a', name: '甲' }], { zeta: 'b', alpha: 'a' })
+}
+
 /**
  * Assembly rules: each workspace decides its own category order and membership,
  * a placement that no longer resolves degrades to that workspace's unassigned
@@ -346,4 +351,160 @@ describe('summaries and origins', () => {
     })
     expect(payload.origins).toEqual({ alpha: { repo: 'anthropics/skills' } })
   })
+
+  it('resolves a scoped workspace over managed skills only and keeps hidden placements', () => {
+    const scoped: WorkspaceSave = {
+      ...scopedWorkspace(),
+      scope: { include: [{ kind: 'repo', value: 'org/dbs' }], exclude: [] },
+    }
+    const payload = assembleMap({
+      cwd: 'c',
+      complete: true,
+      mapPath: 'm',
+      skills: [
+        { name: 'alpha', description: '', level: 'user-agents' },
+        { name: 'zeta', description: '', level: 'user-agents' },
+        { name: 'beta', description: '', level: 'user-agents' },
+      ],
+      workspaces: [scoped],
+      sources: { alpha: 'org/dbs', beta: 'org/dbs', zeta: 'org/other' },
+    })
+    const shown = payload.workspaces[0]!
+    expect(shown.scope).toEqual({ include: [{ kind: 'repo', value: 'org/dbs' }], exclude: [] })
+    // alpha was placed in category a; beta is in scope but unplaced; zeta is out
+    // of scope, so its placement in b is hidden instead of shown.
+    expect(shown.categories.map((category) => ({ id: category.id, skills: category.skills }))).toEqual([
+      { id: 'b', skills: [] },
+      { id: 'a', skills: ['alpha'] },
+    ])
+    expect(shown.unassigned).toEqual(['beta'])
+    expect(shown.hiddenAssignments).toEqual({ zeta: 'b' })
+  })
+
+  it('treats an absent or empty scope as the whole inventory and omits it from the payload', () => {
+    const payload = assembleMap({
+      cwd: 'c',
+      complete: true,
+      mapPath: 'm',
+      skills: [skill('alpha'), skill('zeta')],
+      workspaces: [{ ...scopedWorkspace(), scope: { include: [], exclude: [] } }],
+    })
+    const shown = payload.workspaces[0]!
+    expect(shown.scope).toBeUndefined()
+    expect(shown.hiddenAssignments).toBeUndefined()
+    expect(shown.categories[1]?.skills).toEqual(['alpha'])
+    expect(shown.categories[0]?.skills).toEqual(['zeta'])
+    expect(shown.unassigned).toEqual([])
+  })
+
+  it('does not carry hidden placements that point at a deleted category', () => {
+    const scoped: WorkspaceSave = {
+      ...scopedWorkspace(),
+      categories: [{ id: 'a', name: '甲' }],
+      scope: { include: [], exclude: [{ kind: 'skill', value: 'zeta' }] },
+    }
+    const payload = assembleMap({
+      cwd: 'c',
+      complete: true,
+      mapPath: 'm',
+      skills: [skill('alpha'), skill('zeta')],
+      workspaces: [scoped],
+    })
+    const shown = payload.workspaces[0]!
+    expect(shown.unassigned).toEqual([])
+    expect(shown.categories[0]?.skills).toEqual(['alpha'])
+    expect(shown.hiddenAssignments).toBeUndefined()
+  })
+
+  it('applies source and name rules using inventory metadata', () => {
+    const scoped: WorkspaceSave = {
+      ...scopedWorkspace(),
+      categories: [],
+      assignments: {},
+      scope: {
+        include: [
+          { kind: 'source', value: 'project:my-app' },
+          { kind: 'name', value: 'dbs-*' },
+        ],
+        exclude: [{ kind: 'skill', value: 'dbs-old' }],
+      },
+    }
+    const payload = assembleMap({
+      cwd: 'c',
+      complete: true,
+      mapPath: 'm',
+      skills: [
+        { name: 'local', description: '', level: 'project-dsh', project: 'my-app' },
+        { name: 'global', description: '', level: 'user-agents' },
+        { name: 'dbs-goal', description: '', level: 'user-agents' },
+        { name: 'dbs-old', description: '', level: 'user-agents' },
+      ],
+      workspaces: [scoped],
+    })
+    expect(payload.workspaces[0]?.scope).toEqual(scoped.scope)
+    expect(payload.workspaces[0]?.unassigned).toEqual(['dbs-goal', 'local'])
+  })
 })
+
+describe('workspace change notices', () => {
+  const organize = {
+    created: 1,
+    renamed: 0,
+    deleted: 0,
+    reordered: 0,
+    moved: 2,
+    unassigned: 1,
+    skipped: 0,
+    source: 'model' as const,
+    reply: '整理好了',
+  }
+
+  it('reports skills entering and leaving the managed set plus a pending organize summary', () => {
+    const workspace: WorkspaceSave = {
+      ...workspaceDoc(),
+      notice: { known: ['alpha', 'gone'], organize },
+    }
+    const payload = assembleMap({
+      cwd: 'c',
+      complete: true,
+      mapPath: 'm',
+      skills: [skill('alpha'), skill('zeta')],
+      workspaces: [workspace],
+    })
+    const shown = payload.workspaces[0]!
+    expect(shown.notice).toEqual({ known: ['alpha', 'gone'], organize })
+    expect(shown.changes).toEqual({ added: ['zeta'], removed: ['gone'], organize })
+  })
+
+  it('stays quiet when the managed set matches the acknowledged baseline', () => {
+    const workspace: WorkspaceSave = {
+      ...workspaceDoc(),
+      notice: { known: ['alpha'] },
+    }
+    const payload = assembleMap({
+      cwd: 'c',
+      complete: true,
+      mapPath: 'm',
+      skills: [skill('alpha')],
+      workspaces: [workspace],
+    })
+    expect(payload.workspaces[0]?.changes).toBeUndefined()
+  })
+
+  it('treats a missing notice as no baseline and reports no changes', () => {
+    const payload = assembleMap({
+      cwd: 'c',
+      complete: true,
+      mapPath: 'm',
+      skills: [skill('alpha')],
+      workspaces: [workspaceDoc()],
+    })
+    expect(payload.workspaces[0]?.changes).toBeUndefined()
+    expect(payload.workspaces[0]?.notice).toBeUndefined()
+  })
+})
+
+/** A stored workspace used by the notice cases. */
+function workspaceDoc(): WorkspaceSave {
+  return workspace('w1', '甲套', [], {})
+}

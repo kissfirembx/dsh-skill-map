@@ -1,7 +1,8 @@
 /**
  * The /api/dsh-skill-map route family: list (the inventory plus every workspace
  * with its placements resolved), save (write the whole workspace document),
- * classify (build a workspace from the model or the built-in table) and health.
+ * auto (apply the model's editing operations to one workspace), sync (write the
+ * missing copy) and health.
  *
  * Every route carries the shared trust fence (loopback by default; a live
  * paired-device cookie is an extra allow path when remote-web-ui is loaded).
@@ -15,15 +16,16 @@ import { dirname, join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
 import { isSkillMapAllowed } from './access.ts'
-import { classifySkills, seedClassification, type ClassifyCategory } from './classify.ts'
-import { collectSkills, findProjectRoot, type CollectOptions } from './collect.ts'
+import { applyOps, INSTRUCTION_LIMIT, planEdit, seedClassification, type EditOutcome, type EditPlan, type EditSkill } from './classify.ts'
+import { collectSkills, findProjectRoot, type CollectOptions, type SkillRecord } from './collect.ts'
 import { fingerprint } from './core/fingerprint.ts'
 import { assembleMap, compactDescription } from './core/map.ts'
-import type { AutoResponse, MapCategoryRef, WorkspaceSave } from './core/payload.ts'
+import type { AutoResponse, MapCategoryRef, OrganizeDigest, WorkspaceNoticeState, WorkspaceSave } from './core/payload.ts'
 import { DEFAULT_WORKSPACE_NAME, MAX_WORKSPACES } from './core/payload.ts'
+import { managedSkills } from './core/scope.ts'
 import { readTranslations } from './description-cache.ts'
 import { readJsonBody, writeJson } from './http.ts'
-import { MAX_CATEGORY_NAME, mapPath, readMapFile, sanitizeSave, writeMapFile } from './map-store.ts'
+import { mapPath, readMapFile, sanitizeSave, writeMapFile } from './map-store.ts'
 import { readSkillSources } from './skill-ledger.ts'
 import { readSkillSummaries } from './skill-summaries.ts'
 import { syncCopy, type LlmFace, type SyncTarget } from './sync.ts'
@@ -51,69 +53,12 @@ export function nextWorkspaceId(existing: Iterable<string>): string {
   return `w${index}`
 }
 
-/**
- * Turn a classification proposal into a stored workspace, keeping only skills the
- * inventory really serves and dropping categories nothing survived into.
- * @param id - workspace id.
- * @param name - workspace display name.
- * @param draft - proposed categories (model or built-in).
- * @param known - live skill names.
- * @returns the workspace plus how many skills it placed.
- */
-export function buildWorkspace(
-  id: string,
-  name: string,
-  draft: readonly ClassifyCategory[],
-  known: ReadonlySet<string>,
-): { workspace: WorkspaceSave; assigned: number } {
-  const categories: WorkspaceSave['categories'] = []
-  const assignments: Record<string, string> = {}
-  for (const proposal of draft) {
-    const categoryId = `c${categories.length + 1}`
-    const members: string[] = []
-    for (const skill of proposal.skills) {
-      if (!known.has(skill) || assignments[skill] !== undefined) continue
-      assignments[skill] = categoryId
-      members.push(skill)
-    }
-    if (members.length === 0) continue
-    categories.push({ id: categoryId, name: proposal.name.slice(0, MAX_CATEGORY_NAME) })
-  }
-  return { workspace: { id, name, categories, assignments }, assigned: Object.keys(assignments).length }
-}
-
-/**
- * Place proposed skills into categories the user already built, matching the
- * proposal's category name to the stored one exactly.
- *
- * Only skills the caller lists as pending can move, so a skill the user already
- * dragged somewhere is never taken by the model, and a proposal that invents a
- * category name is ignored.
- * @param draft - the model's categories.
- * @param categories - the workspace's stored categories (name to id).
- * @param pending - skills still unassigned that the pass may place.
- * @param existing - placements already in the workspace.
- * @returns the merged placements plus how many skills the pass added.
- */
-export function assignToCategories(
-  draft: readonly ClassifyCategory[],
-  categories: readonly MapCategoryRef[],
-  pending: ReadonlySet<string>,
-  existing: Record<string, string>,
-): { assignments: Record<string, string>; assigned: number } {
-  const byName = new Map(categories.map((category) => [category.name, category.id]))
-  const assignments: Record<string, string> = { ...existing }
-  let assigned = 0
-  for (const proposal of draft) {
-    const id = byName.get(proposal.name)
-    if (id === undefined) continue
-    for (const skill of proposal.skills) {
-      if (!pending.has(skill) || assignments[skill] !== undefined) continue
-      assignments[skill] = id
-      assigned += 1
-    }
-  }
-  return { assignments, assigned }
+/** Next free `cN` category id, so ids stay readable in the file. */
+export function nextCategoryId(categories: readonly MapCategoryRef[]): string {
+  const taken = new Set(categories.map((category) => category.id))
+  let index = 1
+  while (taken.has(`c${index}`)) index += 1
+  return `c${index}`
 }
 
 /** Route family dependencies (tests inject fakes). */
@@ -154,6 +99,74 @@ async function writeAutoCopy(file: string, entries: Record<string, unknown>): Pr
   const tmp = `${file}.${Date.now().toString(36)}.tmp`
   await writeFile(tmp, `${JSON.stringify(entries, null, 2)}\n`, 'utf8')
   await rename(tmp, file)
+}
+
+/**
+ * One-line origin label for the editor prompt, so the model can tell a project
+ * skill from a global one and group by where it came from when asked to.
+ * @param skill - inventory record with level/provider/project.
+ * @param repo - GitHub project from the installer ledger, when known.
+ * @returns a short label, or undefined when nothing useful is known.
+ */
+function originLabel(skill: SkillRecord, repo: string | undefined): string | undefined {
+  if (repo !== undefined && repo !== '') return repo
+  if (skill.project !== undefined && skill.project !== '') return `项目 ${skill.project}`
+  switch (skill.level) {
+    case 'custom':
+      return '自定义目录'
+    case 'user-dsh':
+    case 'user-agents':
+      return '全局'
+    case 'bundled':
+      return skill.provider === undefined ? '内置' : `内置 ${skill.provider}`
+    case 'runtime':
+      return skill.provider === undefined ? '运行时' : `运行时 ${skill.provider}`
+    default:
+      return skill.level.startsWith('other:') ? skill.level.slice('other:'.length) : undefined
+  }
+}
+
+/** The built-in seed scheme for a blank first-run workspace. */
+function seedWorkspace(skills: readonly SkillRecord[]): {
+  categories: MapCategoryRef[]
+  assignments: Record<string, string>
+  moved: number
+} {
+  const categories: MapCategoryRef[] = []
+  const assignments: Record<string, string> = {}
+  const live = new Set(skills.map((skill) => skill.name))
+  for (const group of seedClassification()) {
+    const id = nextCategoryId(categories)
+    categories.push({ id, name: group.name })
+    for (const name of group.skills) {
+      if (live.has(name)) assignments[name] = id
+    }
+  }
+  return { categories, assignments, moved: Object.keys(assignments).length }
+}
+
+/** Managed skills left without a live category after a pass. */
+function countManagedUnassigned(
+  assignments: Record<string, string>,
+  categoryIds: ReadonlySet<string>,
+  managedNames: readonly string[],
+): number {
+  return managedNames.filter((name) => {
+    const category = assignments[name]
+    return category === undefined || !categoryIds.has(category)
+  }).length
+}
+
+/** Acknowledgement state after an organize pass: keep the old baseline, record the digest. */
+function nextNotice(
+  base: WorkspaceNoticeState | undefined,
+  managedNames: readonly string[],
+  digest: OrganizeDigest,
+): WorkspaceNoticeState {
+  return {
+    known: base?.known ?? managedNames.slice().sort((a, b) => a.localeCompare(b)),
+    organize: digest,
+  }
 }
 
 /**
@@ -325,6 +338,12 @@ export function makeRoutes(ctx: Context, deps: SkillMapRoutesDeps): WebRoute[] {
             writeJson(res, 400, { error: 'workspaceId must be a non-empty string' })
             return
           }
+          const requestedInstruction = (body as { instruction?: unknown }).instruction
+          if (requestedInstruction !== undefined && typeof requestedInstruction !== 'string') {
+            writeJson(res, 400, { error: 'instruction must be a string' })
+            return
+          }
+          const instruction = typeof requestedInstruction === 'string' ? requestedInstruction.trim().slice(0, INSTRUCTION_LIMIT) : ''
           const { file } = await readMapFile(mapFile)
           const target = requested === undefined
             ? undefined
@@ -343,81 +362,277 @@ export function makeRoutes(ctx: Context, deps: SkillMapRoutesDeps): WebRoute[] {
             return
           }
 
-          // The pass only ever fills skills that are still unplaced: a skill the
-          // user dragged somewhere is never moved by the model. With categories
-          // already built, the model is confined to those categories; without
-          // them it proposes a scheme of its own.
+          const existingCategories = target?.categories ?? []
           const placed = target?.assignments ?? {}
-          const pending = skills.filter((skill) => placed[skill.name] === undefined)
-          if (pending.length === 0) {
-            writeJson(res, 409, { error: 'every skill is already assigned' })
+          const blank = existingCategories.length === 0
+          // An existing workspace with no request means the user just pressed the
+          // button: there is nothing for the model to do, so ask for a request
+          // instead of spending a call. A blank workspace is the first-run sort.
+          if (!blank && instruction === '') {
+            writeJson(res, 409, {
+              error: '给 AI 一句要调整什么，例如「把 Obsidian 相关的 skill 单独放一组」',
+            })
             return
           }
-          const guided = target !== undefined && target.categories.length > 0
-          const targets = pending.map((skill) => ({
+
+          const categoryNameById = new Map(existingCategories.map((category) => [category.id, category.name]))
+          const sources: Record<string, string> = await readSkillSources(agentsHome).catch(() => ({}))
+          // A workspace with scope rules only sees, counts and edits the skills it
+          // manages. Out-of-scope placements stay in `placed` so the model cannot
+          // move them and only a deleted category sends them back to unassigned.
+          const scopeRecords = skills.map((skill) => ({
             name: skill.name,
-            description: compactDescription(skill.description),
+            ...(skill.level !== undefined ? { level: skill.level } : {}),
+            ...(skill.project !== undefined ? { project: skill.project } : {}),
+            ...(skill.provider !== undefined ? { provider: skill.provider } : {}),
+            ...(sources[skill.name] !== undefined ? { repo: sources[skill.name] } : {}),
           }))
-          const known = new Set(targets.map((entry) => entry.name))
+          const managedNames = new Set(
+            target?.scope === undefined
+              ? skills.map((skill) => skill.name)
+              : managedSkills(target.scope, scopeRecords).map((skill) => skill.name),
+          )
+          const managed = skills.filter((skill) => managedNames.has(skill.name))
+          const managedList = managed.map((skill) => skill.name)
+          if (managed.length === 0) {
+            writeJson(res, 409, { error: '当前面板没有可管理的 skill，请先调整范围' })
+            return
+          }
+          const editSkills: EditSkill[] = managed.map((skill) => {
+            const assignedTo = placed[skill.name] === undefined ? undefined : categoryNameById.get(placed[skill.name])
+            const origin = originLabel(skill, sources[skill.name])
+            return {
+              name: skill.name,
+              description: compactDescription(skill.description),
+              ...(assignedTo !== undefined ? { assignedTo } : {}),
+              ...(origin !== undefined ? { origin } : {}),
+            }
+          })
+          const id = target?.id ?? nextWorkspaceId(file.workspaces.map((workspace) => workspace.id))
+          const workspaceName = target?.name ?? DEFAULT_WORKSPACE_NAME
           const route = (deps.syncModel ?? DEFAULT_SYNC_MODEL).split('/')
 
-          let source: AutoResponse['source'] = 'model'
-          let warning: string | undefined
-          let draft: ClassifyCategory[]
+          let plan: EditPlan
           try {
-            draft = await classifySkills({
-              targets,
-              ...(guided && target !== undefined
-                ? { categories: target.categories.map((category) => category.name) }
-                : {}),
+            plan = await planEdit({
+              workspace: {
+                name: workspaceName,
+                categories: existingCategories.map((category) => category.name),
+              },
+              skills: editSkills,
+              instruction,
               llm: deps.llm,
               provider: route[0] ?? '',
               model: route.slice(1).join('/'),
             })
           } catch (error) {
             logger.warn(error)
-            // The built-in table cannot answer "which of the user's categories
-            // does this skill belong to", so a guided pass needs the model and
-            // reports the failure instead of writing a guess.
-            if (guided) {
-              writeJson(res, 503, { error: error instanceof Error ? error.message : String(error) })
-              return
-            }
-            source = 'seed'
-            warning = error instanceof Error ? error.message : String(error)
-            draft = seedClassification()
-          }
-
-          const id = target?.id ?? nextWorkspaceId(file.workspaces.map((workspace) => workspace.id))
-          const name = target?.name ?? DEFAULT_WORKSPACE_NAME
-          const floor = Math.ceil(pending.length * 0.3)
-          const mode: AutoResponse['mode'] = guided ? 'assign' : 'create'
-          let workspace: WorkspaceSave
-          let assigned: number
-
-          if (guided && target !== undefined) {
-            const result = assignToCategories(draft, target.categories, known, placed)
-            if (result.assigned === 0 || result.assigned < floor) {
-              writeJson(res, 502, {
-                error: `the model placed only ${result.assigned} of ${pending.length} skills into your categories; nothing was written`,
+            const message = error instanceof Error ? error.message : String(error)
+            // A blank workspace is the first-run sort: the built-in table is the
+            // floor when the model is missing or unusable.
+            if (blank && instruction === '') {
+              const seeded = seedWorkspace(managed)
+              const seedDigest: OrganizeDigest = {
+                created: seeded.categories.length,
+                renamed: 0,
+                deleted: 0,
+                reordered: 0,
+                moved: seeded.moved,
+                unassigned: countManagedUnassigned(seeded.assignments, new Set(seeded.categories.map((category) => category.id)), managedList),
+                skipped: 0,
+                source: 'seed',
+                warning: message,
+              }
+              const workspace: WorkspaceSave = {
+                id,
+                name: workspaceName,
+                categories: seeded.categories,
+                assignments: seeded.assignments,
+                ...(target?.scope !== undefined ? { scope: target.scope } : {}),
+                notice: nextNotice(target?.notice, managedList, seedDigest),
+              }
+              const workspaces = target === undefined
+                ? [...file.workspaces, workspace]
+                : file.workspaces.map((entry) => entry.id === id ? workspace : entry)
+              await writeMapFile(mapFile, { version: file.version, workspaces })
+              writeJson(res, 200, {
+                ok: true,
+                workspaceId: id,
+                name: workspaceName,
+                changed: true,
+                created: seeded.categories.length,
+                renamed: 0,
+                deleted: 0,
+                reordered: 0,
+                moved: seeded.moved,
+                skipped: 0,
+                total: managed.length,
+                categories: seeded.categories.length,
+                source: 'seed',
+                warning: message,
               })
               return
             }
-            workspace = { ...target, assignments: result.assignments }
-            assigned = result.assigned
-          } else {
-            let built = buildWorkspace(id, name, draft, known)
-            // A model answer that barely covers the inventory leaves a panel that
-            // is worse than the shipped table: fall back rather than ship it.
-            if (source === 'model' && built.assigned < floor) {
-              source = 'seed'
-              warning = 'the model classified too few skills'
-              built = buildWorkspace(id, name, seedClassification(), known)
-            }
-            workspace = built.workspace
-            assigned = built.assigned
+            writeJson(res, 503, { error: message })
+            return
           }
 
+          let source: AutoResponse['source'] = 'model'
+          let warning: string | undefined
+          let outcome: EditOutcome
+
+          if (plan.ops.length === 0) {
+            if (!(blank && instruction === '')) {
+              // The model explained why it did nothing. Nothing was written, so
+              // report the explanation instead of claiming a change.
+              if (target !== undefined) {
+                writeJson(res, 200, {
+                  ok: true,
+                  workspaceId: id,
+                  name: target.name,
+                  changed: false,
+                  created: 0,
+                  renamed: 0,
+                  deleted: 0,
+                  reordered: 0,
+                  moved: 0,
+                  skipped: 0,
+                  total: managed.length,
+                  categories: existingCategories.length,
+                  source: 'model',
+                  ...(plan.reply !== '' ? { reply: plan.reply } : {}),
+                })
+                return
+              }
+              writeJson(res, 409, { error: plan.reply !== '' ? plan.reply : 'AI 没有给出可执行的操作' })
+              return
+            }
+            source = 'seed'
+            warning = plan.reply !== '' ? plan.reply : '模型没有给出可执行的操作'
+            const seeded = seedWorkspace(managed)
+            outcome = {
+              name: workspaceName,
+              categories: seeded.categories,
+              assignments: seeded.assignments,
+              created: seeded.categories.length,
+              renamed: 0,
+              deleted: 0,
+              reordered: 0,
+              moved: seeded.moved,
+              skipped: 0,
+              workspaceRenamed: false,
+              changed: seeded.categories.length > 0,
+            }
+          } else {
+            outcome = applyOps({
+              name: workspaceName,
+              categories: existingCategories,
+              assignments: placed,
+            }, plan.ops, managedNames)
+          }
+
+          if (!outcome.changed) {
+            if (blank && instruction === '') {
+              source = 'seed'
+              warning = '模型的操作没有产生任何改动'
+              const seeded = seedWorkspace(managed)
+              outcome = {
+                name: workspaceName,
+                categories: seeded.categories,
+                assignments: seeded.assignments,
+                created: seeded.categories.length,
+                renamed: 0,
+                deleted: 0,
+                reordered: 0,
+                moved: seeded.moved,
+                skipped: 0,
+                workspaceRenamed: false,
+                changed: seeded.categories.length > 0,
+              }
+            } else if (outcome.skipped > 0) {
+              writeJson(res, 409, {
+                error: plan.reply !== ''
+                  ? plan.reply
+                  : `模型的操作没有生效（跳过了 ${outcome.skipped} 条），没有写入`,
+              })
+              return
+            } else {
+              if (target !== undefined) {
+                writeJson(res, 200, {
+                  ok: true,
+                  workspaceId: id,
+                  name: target.name,
+                  changed: false,
+                  created: 0,
+                  renamed: 0,
+                  deleted: 0,
+                  reordered: 0,
+                  moved: 0,
+                  skipped: 0,
+                  total: managed.length,
+                  categories: existingCategories.length,
+                  source: 'model',
+                  ...(plan.reply !== '' ? { reply: plan.reply } : {}),
+                })
+                return
+              }
+              writeJson(res, 409, { error: plan.reply !== '' ? plan.reply : 'AI 没有产生任何改动' })
+              return
+            }
+          }
+
+          // A first-run pass that barely covers the inventory leaves a panel that
+          // is worse than the shipped table: fall back rather than ship it.
+          if (blank && instruction === '' && source === 'model') {
+            const floor = Math.ceil(managed.length * 0.3)
+            if (Object.keys(outcome.assignments).length < floor) {
+              source = 'seed'
+              warning = '模型分好的 skill 太少'
+              const seeded = seedWorkspace(managed)
+              outcome = {
+                name: workspaceName,
+                categories: seeded.categories,
+                assignments: seeded.assignments,
+                created: seeded.categories.length,
+                renamed: 0,
+                deleted: 0,
+                reordered: 0,
+                moved: seeded.moved,
+                skipped: 0,
+                workspaceRenamed: false,
+                changed: seeded.categories.length > 0,
+              }
+            }
+          }
+          if (!outcome.changed) {
+            writeJson(res, 502, { error: '模型和内置分类表都没有给出可用的分组，没有写入' })
+            return
+          }
+
+          const digest: OrganizeDigest = {
+            created: outcome.created,
+            renamed: outcome.renamed,
+            deleted: outcome.deleted,
+            reordered: outcome.reordered,
+            moved: outcome.moved,
+            unassigned: countManagedUnassigned(
+              outcome.assignments,
+              new Set(outcome.categories.map((category) => category.id)),
+              managedList,
+            ),
+            skipped: outcome.skipped,
+            source,
+            ...(plan.reply !== '' ? { reply: plan.reply } : {}),
+            ...(warning !== undefined ? { warning } : {}),
+          }
+          const workspace: WorkspaceSave = {
+            id,
+            name: outcome.name,
+            categories: outcome.categories,
+            assignments: outcome.assignments,
+            ...(target?.scope !== undefined ? { scope: target.scope } : {}),
+            notice: nextNotice(target?.notice, managedList, digest),
+          }
           const workspaces = target === undefined
             ? [...file.workspaces, workspace]
             : file.workspaces.map((entry) => entry.id === id ? workspace : entry)
@@ -426,11 +641,18 @@ export function makeRoutes(ctx: Context, deps: SkillMapRoutesDeps): WebRoute[] {
           const response: AutoResponse = {
             ok: true,
             workspaceId: id,
-            name,
-            mode,
+            name: outcome.name,
+            changed: outcome.changed,
+            created: outcome.created,
+            renamed: outcome.renamed,
+            deleted: outcome.deleted,
+            reordered: outcome.reordered,
+            moved: outcome.moved,
+            skipped: outcome.skipped,
+            total: managed.length,
+            categories: outcome.categories.length,
             source,
-            assigned,
-            total: pending.length,
+            ...(plan.reply !== '' ? { reply: plan.reply } : {}),
             ...(warning !== undefined ? { warning } : {}),
           }
           writeJson(res, 200, response)

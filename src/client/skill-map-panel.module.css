@@ -1,12 +1,11 @@
 /*
- * Skill map panel styles. Colours, surfaces, borders and fonts come from the
- * official theme tokens only: no hex/rgb literals, no per-panel palette, no
- * dark-theme override blocks. The right sidebar owns the pane chrome; these
- * rules cover the list the plugin renders inside it.
+ * Skill map panel styles: the quiet workbench.
  *
- * Type scale: 14px panel title, 13px rows and controls, 12px secondary, the row
- * summary and the footer, 11px badges and the origin line — one step above the
- * 12px the panel used to render everything at.
+ * Everything is sized on a 4px grid and uses host --dsw-* tokens only — no
+ * colour literals, no shadows, no per-panel palette. Colours stay neutral; the
+ * single accent appears only on the filter badge, focus rings and drop target.
+ * Motion is limited to 120–160ms ease-out feedback and is disabled entirely
+ * under prefers-reduced-motion.
  */
 
 .pane {
@@ -14,17 +13,28 @@
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
   color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-1);
   font-family: var(--dsw-font-family);
   font-size: 13px;
   line-height: 20px;
 }
 
-/*
- * The official right column's content box. The frame owns the track, the resize
- * handle and the column's place beside the conversation; this only has to fill
- * the width it resolved and look like the rest of that column.
- */
+.pane *,
+.pane *::before,
+.pane *::after {
+  box-sizing: border-box;
+}
+
+.pane input,
+.pane select,
+.pane button {
+  font-family: inherit;
+}
+
 .rightPane {
   display: flex;
   flex-direction: column;
@@ -35,24 +45,187 @@
   border-left: 1px solid var(--dsw-alias-border-l1);
 }
 
+/* ---------- shared controls ---------- */
+
+.iconButton,
+.iconAction,
+.caret,
+.workspaceAdd,
+.filterButton,
+.aiClose,
+.changesToggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--dsw-alias-label-secondary);
+  background: transparent;
+  border: none;
+  border-radius: var(--dsw-radius-sm);
+  cursor: pointer;
+  transition: background-color 140ms ease-out, color 140ms ease-out;
+}
+
+.iconButton:hover,
+.iconAction:hover,
+.workspaceAdd:hover,
+.filterButton:hover,
+.aiClose:hover,
+.changesToggle:hover {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.iconButton:focus-visible,
+.iconAction:focus-visible,
+.caret:focus-visible,
+.workspaceAdd:focus-visible,
+.filterButton:focus-visible,
+.aiClose:focus-visible,
+.changesToggle:focus-visible,
+.primaryAction:focus-visible,
+.secondaryAction:focus-visible,
+.ghostAction:focus-visible,
+.chipAction:focus-visible,
+.menuItem:focus-visible,
+.workspaceTab:focus-visible,
+.workspaceClose:focus-visible,
+.scopePill:focus-visible,
+.scopeSummary:focus-visible,
+.searchInput:focus-visible,
+.scopeInput:focus-visible,
+.scopeSelect:focus-visible,
+.langSelect:focus-visible,
+.nameInput:focus-visible,
+.workspaceInput:focus-visible,
+.confirmDelete:focus-visible,
+.confirmCancel:focus-visible,
+.footAction:focus-visible,
+.skillCategorySelect:focus-visible,
+.changesPrimary:focus-visible,
+.changesAck:focus-visible,
+.aiAction:focus-visible,
+.aiInput:focus-visible,
+.searchClear:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -1px;
+}
+
+.primaryAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary-inverted);
+  background: var(--dsw-alias-button-contrast-fill);
+  border: none;
+  border-radius: var(--dsw-radius-md);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease-out;
+}
+
+.primaryAction:hover:not(:disabled) {
+  background: var(--dsw-alias-button-primary-hover);
+}
+
+.primaryAction:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.secondaryAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+  background: transparent;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-md);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease-out, color 140ms ease-out;
+}
+
+.secondaryAction:hover:not(:disabled) {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.secondaryAction:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.ghostAction {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+  background: transparent;
+  border: none;
+  border-radius: var(--dsw-radius-md);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease-out, color 140ms ease-out;
+}
+
+.ghostAction:hover {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.chipAction {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-bg-layer-1);
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 999px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out;
+}
+
+.chipAction:hover {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
 /* ---------- header ---------- */
 
 .head {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 10px 12px;
+  gap: 8px;
+  flex: 0 0 auto;
+  height: 44px;
+  padding: 0 12px;
   border-bottom: 1px solid var(--dsw-alias-border-l1);
 }
 
-/*
- * The title and its settings button travel together, so the gear sits beside the
- * name instead of drifting to the far edge of the header.
- */
 .titleGroup {
   display: flex;
   align-items: center;
-  gap: 4px;
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -65,196 +238,111 @@
   white-space: nowrap;
   font-size: 14px;
   font-weight: 600;
-  line-height: 22px;
+  line-height: 20px;
   color: var(--dsw-alias-label-primary);
 }
 
-/*
- * The header action beside the title. Bordered and brighter than the row-level
- * icon buttons, because at the far edge of the header it was easy to miss.
- */
-.titleAction {
+.scopePill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 auto;
-  width: 24px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 112px;
   height: 24px;
-  padding: 0;
-  color: var(--dsw-alias-label-secondary);
-  background: transparent;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-sm);
-  cursor: pointer;
-  transition: background-color .12s ease, color .12s ease;
-}
-
-.titleAction:hover {
-  color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-
-.titleAction:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: -1px;
-}
-
-.ghostAction {
-  flex: 0 0 auto;
-  height: 26px;
   padding: 0 8px;
-  font-family: var(--dsw-font-family);
-  font-size: 12px;
-  line-height: 24px;
-  color: var(--dsw-alias-label-tertiary);
-  background: transparent;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-md);
-  cursor: pointer;
-  transition: background-color .12s ease, color .12s ease;
-}
-
-.ghostAction:hover {
-  color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-
-.primaryAction {
-  flex: 0 0 auto;
-  height: 26px;
-  padding: 0 10px;
-  font-family: var(--dsw-font-family);
-  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
   font-weight: 500;
-  line-height: 26px;
-  color: var(--dsw-alias-label-primary-inverted);
-  background: var(--dsw-alias-button-contrast-fill);
-  border: none;
-  border-radius: var(--dsw-radius-md);
-  cursor: pointer;
-  transition: background-color .12s ease;
-}
-
-.primaryAction:hover {
-  background: var(--dsw-alias-button-primary-hover);
-}
-
-/*
- * The one-click sync action. Its icon spins while the host is asking the model,
- * which is the whole progress affordance: the call can take a minute on a large
- * batch, and a disabled button alone would read as a hang.
- */
-.syncAction {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex: 0 0 auto;
-  height: 26px;
-  padding: 0 9px;
-  font-family: var(--dsw-font-family);
-  font-size: 12px;
-  line-height: 24px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
   color: var(--dsw-alias-label-secondary);
-  background: transparent;
+  background: var(--dsw-alias-bg-layer-2);
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 120ms ease-out, border-color 120ms ease-out;
+}
+
+.scopePill:hover {
+  color: var(--dsw-alias-label-primary);
+}
+
+.menuWrap {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 156px;
+  padding: 4px;
+  background: var(--dsw-alias-bg-layer-2);
   border: 1px solid var(--dsw-alias-border-l1);
   border-radius: var(--dsw-radius-md);
-  cursor: pointer;
-  transition: background-color .12s ease, color .12s ease;
 }
 
-.syncAction:hover:not(:disabled) {
-  color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-interactive-bg-hover);
+.primaryAction:active:not(:disabled),
+.secondaryAction:active:not(:disabled),
+.chipAction:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
-.syncAction:disabled {
-  cursor: default;
-  color: var(--dsw-alias-label-tertiary);
+.iconButton:active,
+.iconAction:active,
+.workspaceAdd:active,
+.filterButton:active,
+.aiClose:active,
+.changesToggle:active {
+  opacity: 0.7;
 }
 
-.syncAction:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: -1px;
-}
-
-.syncIcon {
-  flex: 0 0 auto;
-}
-
-.syncIcon[data-spinning="true"] {
-  animation: skillMapSpin 1s linear infinite;
-}
-
-@keyframes skillMapSpin {
-  to { transform: rotate(360deg); }
-}
-
-/* ---------- search ---------- */
-
-.searchRow {
+.menuItem {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 12px 6px;
-}
-
-.searchInput {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 30px;
-  padding: 0 10px;
-  font-family: var(--dsw-font-family);
-  font-size: 13px;
-  color: var(--dsw-alias-label-primary);
-  background: var(--dsw-specific-input-major);
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-md);
-}
-
-.searchInput::placeholder {
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.searchClear {
-  flex: 0 0 auto;
-  height: 30px;
-  padding: 0 10px;
-  font-family: var(--dsw-font-family);
+  height: 28px;
+  padding: 0 8px;
   font-size: 12px;
-  color: var(--dsw-alias-label-secondary);
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary);
+  text-align: left;
+  white-space: nowrap;
   background: transparent;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-md);
+  border: none;
+  border-radius: var(--dsw-radius-sm);
   cursor: pointer;
-  transition: background-color .12s ease, color .12s ease;
+  transition: background-color 120ms ease-out;
 }
 
-.searchClear:hover {
-  color: var(--dsw-alias-label-primary);
+.menuItem:hover:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-:is(.ghostAction, .primaryAction, .searchClear, .caret, .iconAction, .iconButton, .categoryName, .confirmDelete, .confirmCancel, .workspaceTab, .workspaceClose, .workspaceAdd, .assignHintAction):focus-visible,
-.searchInput:focus-visible,
-.workspaceInput:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: -1px;
+.menuItem:disabled {
+  color: var(--dsw-alias-label-tertiary);
+  cursor: default;
 }
 
 /* ---------- workspace tabs ---------- */
 
-/*
- * One tab per classification scheme. The strip is the only place that names a
- * workspace, so it scrolls horizontally rather than wrapping: a second row would
- * push the list down every time a workspace is added.
- */
 .workspaceTabs {
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 0 8px 6px;
+  gap: 4px;
+  flex: 0 0 auto;
+  height: 36px;
+  padding: 0 12px;
   overflow-x: auto;
-  overscroll-behavior: contain;
+  overflow-y: hidden;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
   scrollbar-width: none;
 }
 
@@ -263,12 +351,19 @@
 }
 
 .workspaceTabWrap {
+  position: relative;
   display: inline-flex;
   align-items: center;
   flex: 0 0 auto;
-  max-width: 170px;
+  height: 28px;
+  max-width: 148px;
   border: 1px solid transparent;
-  border-radius: var(--dsw-radius-md);
+  border-radius: 999px;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out;
+}
+
+.workspaceTabWrap:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
 }
 
 .workspaceTabWrap[data-active="true"] {
@@ -277,17 +372,19 @@
 }
 
 .workspaceTab {
-  min-width: 0;
-  height: 26px;
-  padding: 0 4px 0 9px;
+  height: 28px;
+  max-width: 100%;
+  padding: 0 8px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--dsw-font-family);
   font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
   color: var(--dsw-alias-label-secondary);
   background: transparent;
   border: none;
+  border-radius: 999px;
   cursor: pointer;
 }
 
@@ -295,8 +392,18 @@
   color: var(--dsw-alias-label-primary);
 }
 
-/* The close glyph is always mounted so keyboard users can reach it; it becomes
-   visible on hover, focus, or on the tab that is already active. */
+.workspaceInput {
+  width: 96px;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-1);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+}
+
 .workspaceClose {
   display: inline-flex;
   align-items: center;
@@ -309,16 +416,18 @@
   color: var(--dsw-alias-label-tertiary);
   background: transparent;
   border: none;
-  border-radius: var(--dsw-radius-sm);
-  cursor: pointer;
+  border-radius: 999px;
   opacity: 0;
-  transition: opacity .12s ease, background-color .12s ease, color .12s ease;
+  pointer-events: none;
+  cursor: pointer;
+  transition: opacity 120ms ease-out, background-color 120ms ease-out, color 120ms ease-out;
 }
 
 .workspaceTabWrap:hover .workspaceClose,
 .workspaceTabWrap:focus-within .workspaceClose,
 .workspaceTabWrap[data-active="true"] .workspaceClose {
   opacity: 1;
+  pointer-events: auto;
 }
 
 .workspaceClose:hover {
@@ -327,266 +436,269 @@
 }
 
 .workspaceAdd {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   margin-left: 2px;
-  padding: 0;
-  color: var(--dsw-alias-label-tertiary);
-  background: transparent;
-  border: none;
-  border-radius: var(--dsw-radius-sm);
-  cursor: pointer;
 }
 
-.workspaceAdd:hover {
-  color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-
-.workspaceInput {
-  width: 128px;
-  height: 24px;
-  padding: 0 6px;
-  font-family: var(--dsw-font-family);
-  font-size: 12px;
-  color: var(--dsw-alias-label-primary);
-  background: var(--dsw-specific-input-major);
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-sm);
-}
-
-/*
- * Removing a workspace is as destructive as removing a category (its whole
- * classification goes), so it gets the same inline confirmation, docked under
- * the tab strip instead of under the tab itself.
- */
 .tabConfirm {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 0 8px 6px;
-  padding: 6px 8px;
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.confirmText {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 12px;
   line-height: 18px;
   color: var(--dsw-alias-label-secondary);
-  background: var(--dsw-alias-bg-layer-2);
-  border-radius: var(--dsw-radius-md);
 }
 
-/*
- * The guided-classify hint: shown only while a workspace has categories but no
- * placement yet, which is the window where "let the model fill these" is the
- * obvious next step. It disappears on the first placed skill.
- */
-.assignHint {
+.confirmDelete,
+.confirmCancel {
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  border-radius: var(--dsw-radius-sm);
+  cursor: pointer;
+}
+
+.confirmDelete {
+  color: var(--dsw-alias-label-primary-inverted);
+  background: var(--dsw-alias-state-error-primary);
+  border: none;
+}
+
+.confirmCancel {
+  color: var(--dsw-alias-label-secondary);
+  background: transparent;
+  border: 1px solid var(--dsw-alias-border-l1);
+}
+
+/* ---------- command bar and scope summary ---------- */
+
+.searchRow {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 8px 6px;
-  padding: 6px 8px;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--dsw-alias-label-secondary);
-  background: var(--dsw-alias-bg-layer-2);
-  border-radius: var(--dsw-radius-md);
+  flex: 0 0 auto;
+  height: 36px;
+  padding: 0 12px;
 }
 
-.assignHintText {
+.searchWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
   flex: 1 1 auto;
   min-width: 0;
 }
 
-.assignHintAction {
-  flex: 0 0 auto;
-  height: 22px;
-  padding: 0 8px;
-  font-family: var(--dsw-font-family);
+.searchInput {
+  width: 100%;
+  height: 32px;
+  min-width: 0;
+  padding: 0 28px 0 8px;
   font-size: 12px;
   line-height: 20px;
   color: var(--dsw-alias-label-primary);
-  background: transparent;
+  background: var(--dsw-specific-input-major);
   border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-sm);
-  cursor: pointer;
-  transition: background-color .12s ease;
-}
-
-.assignHintAction:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-
-.assignHintAction:disabled {
-  opacity: .5;
-  cursor: default;
-}
-
-/* ---------- first run ---------- */
-
-.firstRun {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  justify-content: center;
-  gap: 10px;
-  min-height: 0;
-  padding: 24px 16px;
-}
-
-.firstRunTitle {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 22px;
-  color: var(--dsw-alias-label-primary);
-}
-
-.firstRunBody {
-  margin: 0;
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--dsw-alias-label-secondary);
-}
-
-.firstRunActions,
-.blankActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.firstRunHint {
-  margin: 0;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.blankState {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 18px 12px;
-}
-
-/* ---------- body ---------- */
-
-.list {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
-  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
-  padding: 4px 8px 14px;
-}
-
-/*
- * Unassigned is a band of its own, pinned under the scrolling list rather than
- * being the last section inside it: the bucket you drop things out of is always
- * reachable, and a long list cannot bury it. It opens on click, not by default,
- * and caps its own height so an expanded bucket cannot eat the whole pane.
- */
-.unassigned {
-  display: flex;
-  flex-direction: column;
-  flex: 0 0 auto;
-  max-height: 45%;
-  min-height: 0;
-  padding: 0 8px;
-  border-top: 1px solid var(--dsw-alias-border-l1);
-}
-
-.unassignedBody {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding-bottom: 6px;
-  scrollbar-gutter: stable;
-  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
-  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
-}
-
-/* The band's name toggles it, so it must not read as a static label. */
-.unassigned .categoryName[data-static="true"] {
-  cursor: pointer;
-}
-
-.status {
-  margin: 0;
-  padding: 28px 12px;
-  text-align: center;
-  font-size: 13px;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.error {
-  margin: 0 12px 6px;
-  padding: 6px 10px;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--dsw-alias-state-error-primary);
-  background: var(--dsw-alias-bg-layer-2);
-  border-radius: var(--dsw-radius-sm);
-}
-
-.hint {
-  margin: 2px 0 2px 30px;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-/* ---------- category ---------- */
-
-.category {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.categoryRow {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 30px;
-  padding: 2px 6px;
   border-radius: var(--dsw-radius-md);
-  cursor: default;
-  transition: background-color .12s ease, box-shadow .12s ease;
 }
 
-.categoryRow:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
+.searchInput::placeholder {
+  color: var(--dsw-alias-label-tertiary);
 }
 
-.categoryRow[data-over="true"] {
-  background: var(--dsw-alias-interactive-bg-hover);
-  box-shadow: inset 0 0 0 1px var(--dsw-alias-state-business-primary);
+.searchInput:focus-visible {
+  outline-offset: 0;
 }
 
-.caret {
+.searchClear {
+  position: absolute;
+  right: 4px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 auto;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   padding: 0;
+  font-size: 11px;
   color: var(--dsw-alias-label-tertiary);
   background: transparent;
   border: none;
   border-radius: var(--dsw-radius-sm);
   cursor: pointer;
+}
+
+.searchClear:hover {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.filterButton {
+  position: relative;
+}
+
+.filterButton[data-active="true"] {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-2);
+  border: 1px solid var(--dsw-alias-border-l1);
+}
+
+.filterBadge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-primary-inverted);
+  background: var(--dsw-alias-state-business-primary);
+  border-radius: 999px;
+}
+
+.scopeSummary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  width: 100%;
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  cursor: pointer;
+  transition: background-color 120ms ease-out;
+}
+
+.scopeSummary:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.scopeSummaryText {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scopeSummaryArrow {
+  flex: 0 0 auto;
+  font-size: 13px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* ---------- one-line AI request bar ---------- */
+
+.aiBar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+}
+
+.aiInput {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-specific-input-major);
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-sm);
+}
+
+.aiInput::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.aiAction {
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-2);
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-sm);
+  cursor: pointer;
+}
+
+.aiAction:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---------- list and categories ---------- */
+
+.list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 8px 8px;
+  scrollbar-color: var(--dsw-alias-scrollbar-bg-l2) transparent;
+}
+
+.category {
+  display: block;
+}
+
+.categoryRow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  min-width: 0;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: var(--dsw-radius-sm);
+  transition: background-color 120ms ease-out, border-color 120ms ease-out;
+}
+
+.categoryRow:hover,
+.categoryRow:focus-within {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.categoryRow[data-over="true"] {
+  border-color: var(--dsw-alias-state-business-primary);
+}
+
+.caret {
+  width: 28px;
+  height: 28px;
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .caret:hover {
@@ -594,7 +706,8 @@
 }
 
 .caretIcon {
-  transition: transform .14s ease;
+  flex: 0 0 auto;
+  transition: transform 140ms ease-out;
 }
 
 .caretIcon[data-open="true"] {
@@ -604,34 +717,38 @@
 .categoryName {
   flex: 1 1 auto;
   min-width: 0;
+  height: 28px;
+  padding: 0 4px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 0;
-  text-align: left;
-  font-family: var(--dsw-font-family);
   font-size: 13px;
   font-weight: 500;
   line-height: 20px;
   color: var(--dsw-alias-label-primary);
+  text-align: left;
   background: transparent;
   border: none;
+  border-radius: var(--dsw-radius-sm);
   cursor: pointer;
 }
 
 .categoryName[data-static="true"] {
-  color: var(--dsw-alias-label-secondary);
-  cursor: default;
+  cursor: pointer;
 }
 
 .count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: 0 0 auto;
+  height: 20px;
   min-width: 20px;
   padding: 0 6px;
   font-size: 11px;
-  line-height: 18px;
+  font-weight: 400;
+  line-height: 16px;
   font-variant-numeric: tabular-nums;
-  text-align: center;
   color: var(--dsw-alias-label-tertiary);
   background: var(--dsw-alias-bg-layer-2);
   border-radius: 999px;
@@ -640,260 +757,143 @@
 .rowActions {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 0;
   flex: 0 0 auto;
   opacity: 0;
-  transition: opacity .12s ease;
+  pointer-events: none;
+  transition: opacity 120ms ease-out;
 }
 
 .categoryRow:hover .rowActions,
 .categoryRow:focus-within .rowActions {
   opacity: 1;
-}
-
-.iconAction {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  color: var(--dsw-alias-label-tertiary);
-  background: transparent;
-  border: none;
-  border-radius: var(--dsw-radius-sm);
-  cursor: pointer;
-  transition: background-color .12s ease, color .12s ease;
-}
-
-.iconAction:hover {
-  color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-interactive-bg-hover);
+  pointer-events: auto;
 }
 
 .nameInput {
   flex: 1 1 auto;
   min-width: 0;
-  height: 24px;
-  padding: 0 8px;
-  font-family: var(--dsw-font-family);
+  height: 28px;
+  padding: 0 6px;
   font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
   color: var(--dsw-alias-label-primary);
-  background: var(--dsw-specific-input-major);
+  background: var(--dsw-alias-bg-layer-1);
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-sm);
 }
 
-/*
- * The delete confirmation: an inline bar under the category header, not a modal.
- * The sidebar is too narrow for a dialog, and this keeps the target name and the
- * consequence ("N skills return to Unassigned") visible at the moment of choice.
- */
 .confirmBar {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 2px 6px 4px 30px;
-  padding: 6px 8px;
+  flex-wrap: wrap;
+  padding: 4px 8px 6px 32px;
   font-size: 12px;
   line-height: 18px;
   color: var(--dsw-alias-label-secondary);
-  background: var(--dsw-alias-bg-layer-2);
-  border-radius: var(--dsw-radius-md);
 }
 
-.confirmText {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.confirmDelete,
-.confirmCancel {
-  flex: 0 0 auto;
-  height: 22px;
-  padding: 0 8px;
-  font-family: var(--dsw-font-family);
-  font-size: 12px;
-  line-height: 20px;
-  background: transparent;
-  border-radius: var(--dsw-radius-sm);
-  cursor: pointer;
-  transition: background-color .12s ease, color .12s ease;
-}
-
-.confirmDelete {
-  color: var(--dsw-alias-state-error-primary);
-  border: 1px solid var(--dsw-alias-state-error-primary);
-}
-
-.confirmDelete:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-
-.confirmCancel {
-  color: var(--dsw-alias-label-secondary);
-  border: 1px solid var(--dsw-alias-border-l1);
-}
-
-.confirmCancel:hover {
-  color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-
-/* ---------- skill rows ---------- */
+/* ---------- skills ---------- */
 
 .skill {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  padding: 5px 8px 6px 30px;
-  border-radius: var(--dsw-radius-md);
+  min-height: 44px;
+  min-width: 0;
+  padding: 3px 8px 3px 28px;
+  border: 1px solid transparent;
+  border-radius: var(--dsw-radius-sm);
   cursor: pointer;
-  transition: background-color .12s ease, opacity .12s ease;
+  transition: background-color 120ms ease-out, opacity 120ms ease-out;
 }
 
-.skill:hover {
+.skill:hover,
+.skill:focus-within {
   background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.skill:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -1px;
 }
 
 .skill[data-dragging="true"] {
-  opacity: .45;
+  opacity: 0.5;
 }
 
 .skillHead {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
-  /* Clips the summary's floor (see .skillSummary) instead of letting a narrow
-     pane push the row wider than it is. */
-  overflow: hidden;
+  height: 20px;
 }
 
 .skillName {
-  /*
-   * Never shrinks for the summary's sake: the name is the one thing a row must
-   * always say in full. It ellipsises only when the name alone outgrows the row,
-   * which takes a very narrow pane.
-   */
-  flex: 0 0 auto;
-  max-width: 100%;
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 13px;
+  font-weight: 500;
   line-height: 20px;
   color: var(--dsw-alias-label-primary);
 }
 
-/*
- * The summary rides beside the name at rest, so a collapsed list still says what
- * each skill does without being touched. It is removed rather than faded while
- * the row is open: the name then stands alone and the origin line takes the
- * space under it.
- */
-.skillSummary {
-  /*
-   * Takes whatever the name leaves. The 7ch floor keeps a couple of characters
-   * from rendering as one glyph plus an ellipsis: below that the summary's box
-   * overflows .skillHead, gets clipped, and the row reads as name-only instead
-   * of showing a meaningless stub.
-   */
-  flex: 1 1 auto;
-  min-width: 7ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-  line-height: 20px;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-/*
- * Where the skill came from ("Project · dsh-skill-map", "Global", "Bundled").
- * It sits between the name and the full description and exists only in the open
- * state, which is what keeps a resting row exactly one line tall.
- */
 .skillOrigin {
-  display: none;
+  flex: 0 1 auto;
   min-width: 0;
+  margin-left: auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 11px;
+  font-weight: 400;
   line-height: 16px;
-  color: var(--dsw-alias-label-caption);
-}
-
-.skill:hover .skillSummary,
-.skill:focus-within .skillSummary,
-.skill[data-reveal="true"] .skillSummary {
-  display: none;
-}
-
-.skill:hover .skillOrigin,
-.skill:focus-within .skillOrigin,
-.skill[data-reveal="true"] .skillOrigin {
-  display: block;
-}
-
-/*
- * The description is a reveal, not a permanent second line: the row stays one
- * line at rest and the text unfolds on hover, on keyboard focus, or while a
- * search is filtering (data-reveal). A fixed max-height keeps the unfold
- * animatable without measuring the text; the three-line clamp keeps a long
- * description from taking over the list.
- */
-.skillDesc {
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  max-height: 0;
-  margin-top: 0;
-  opacity: 0;
-  font-size: 12px;
-  line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
-  transition: max-height .18s ease, margin-top .18s ease, opacity .14s ease;
+}
+
+.skillSummary {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.skillDesc {
+  display: none;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
+}
+
+.skillActions {
+  display: none;
+  align-items: center;
+  margin-top: 6px;
 }
 
 .skill:hover .skillDesc,
 .skill:focus-within .skillDesc,
 .skill[data-reveal="true"] .skillDesc {
-  max-height: 78px;
-  margin-top: 2px;
-  opacity: 1;
-}
-
-.skill:hover .skillDesc,
-.skill:focus-within .skillDesc {
-  color: var(--dsw-alias-label-secondary);
-}
-
-/*
- * The category picker lives in the same open state as the description: it is
- * clipped and transparent while the row is at rest, so a resting row stays one
- * line, and it is not part of a search reveal — filtering shows the text, not
- * the controls. Re-filing a skill therefore takes a hover and one click, instead
- * of dragging it to a category that may well be collapsed.
- */
-.skillActions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  max-height: 0;
-  margin-top: 0;
-  opacity: 0;
-  overflow: hidden;
-  transition: max-height .18s ease, margin-top .18s ease, opacity .14s ease;
+  display: block;
 }
 
 .skill:hover .skillActions,
 .skill:focus-within .skillActions {
-  max-height: 26px;
-  margin-top: 2px;
-  opacity: 1;
+  display: flex;
 }
 
 .skillCategory {
@@ -902,110 +902,283 @@
   gap: 6px;
   font-size: 11px;
   line-height: 16px;
-  color: var(--dsw-alias-label-caption);
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .skillCategorySelect {
-  max-width: 150px;
-  height: 22px;
+  height: 26px;
+  max-width: 168px;
   padding: 0 4px;
-  font-family: var(--dsw-font-family);
-  font-size: 11px;
-  color: var(--dsw-alias-label-secondary);
-  background: var(--dsw-specific-input-major);
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-1);
   border: 1px solid var(--dsw-alias-border-l1);
   border-radius: var(--dsw-radius-sm);
 }
 
-.skillCategorySelect:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: -1px;
+.newBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  height: 18px;
+  padding: 0 5px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-primary-inverted);
+  background: var(--dsw-alias-state-business-primary);
+  border-radius: 999px;
 }
 
-/* ---------- footer ---------- */
+/* ---------- unassigned inbox ---------- */
 
-.foot {
+.unassigned {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  min-height: 0;
+  margin-top: 4px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+}
+
+.unassigned > .categoryRow {
+  flex: 0 0 auto;
+  height: 36px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 0;
+}
+
+.unassigned > .categoryRow[data-over="true"] {
+  border: 1px solid var(--dsw-alias-state-business-primary);
+}
+
+.unassignedBody {
+  max-height: 45vh;
+  overflow-y: auto;
+  padding: 0 8px 8px;
+  scrollbar-color: var(--dsw-alias-scrollbar-bg-l2) transparent;
+}
+
+.unassignedBody .skill {
+  padding-left: 24px;
+}
+
+/* ---------- change notice bar ---------- */
+
+.changesBar {
+  flex: 0 0 auto;
+  min-width: 0;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.changesBar[data-open="true"] {
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.changesLine {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
+  gap: 4px;
+  min-height: 36px;
+  min-width: 0;
+  padding: 0 8px 0 4px;
+}
+
+.changesSummary {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.changesActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.changesPrimary,
+.changesAck {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+  border-radius: var(--dsw-radius-sm);
+  cursor: pointer;
+}
+
+.changesPrimary {
+  color: var(--dsw-alias-label-primary-inverted);
+  background: var(--dsw-alias-button-contrast-fill);
+  border: none;
+}
+
+.changesPrimary:hover {
+  background: var(--dsw-alias-button-primary-hover);
+}
+
+.changesAck {
+  color: var(--dsw-alias-label-secondary);
+  background: transparent;
+  border: 1px solid var(--dsw-alias-border-l1);
+}
+
+.changesAck:hover {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.changesDetails {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 160px;
+  overflow-y: auto;
+  padding: 4px 12px 8px 32px;
   border-top: 1px solid var(--dsw-alias-border-l1);
+  scrollbar-color: var(--dsw-alias-scrollbar-bg-l2) transparent;
+}
+
+.changesDetailRow {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+}
+
+.changesDetailLabel {
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.changesDetailValue {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- text helpers ---------- */
+
+.status {
+  margin: 0;
+  padding: 12px;
   font-size: 12px;
   line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
 }
 
-.notice {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.hint {
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
 }
 
-.notice[data-kind="ok"] {
-  color: var(--dsw-alias-label-secondary);
-}
-
-.notice[data-kind="error"] {
+.error {
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 12px;
+  line-height: 18px;
   color: var(--dsw-alias-state-error-primary);
 }
 
-/*
- * The footer's missing-copy chip. It only appears while some skill has no copy
- * in either layer, so the resting footer stays one line of text. Clicking it runs
- * the same update pass as the header button.
- */
-.footAction {
-  flex: 0 0 auto;
-  height: 20px;
-  padding: 0 8px;
-  font-family: var(--dsw-font-family);
-  font-size: 11px;
+/* ---------- first run and blank workspace ---------- */
+
+.firstRun {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 24px 16px;
+}
+
+.firstRunTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.firstRunBody {
+  margin: 0;
+  font-size: 12px;
   line-height: 18px;
   color: var(--dsw-alias-label-secondary);
-  background: var(--dsw-alias-bg-layer-2);
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 999px;
-  cursor: pointer;
-  transition: background-color .12s ease, color .12s ease;
+  overflow-wrap: anywhere;
 }
 
-.footAction:hover {
-  color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-
-.footAction:disabled {
-  cursor: default;
-  color: var(--dsw-alias-label-tertiary);
-  background: var(--dsw-alias-bg-layer-2);
-}
-
-.footAction:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: -1px;
-}
-
-/* ---------- header icon actions ---------- */
-
-.iconButton {
-  display: inline-flex;
+.firstRunActions,
+.blankActions {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  color: var(--dsw-alias-label-tertiary);
-  background: transparent;
-  border: none;
-  border-radius: var(--dsw-radius-md);
-  cursor: pointer;
-  transition: background-color .12s ease, color .12s ease;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
-.iconButton:hover {
-  color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-interactive-bg-hover);
+.firstRunHint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.blankState {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 8px 20px;
+}
+
+.blankState .status {
+  padding: 0;
+}
+
+.scopeGuide {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.scopeGuideTitle {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.scopeGuideActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
 }
 
 /* ---------- settings view ---------- */
@@ -1013,14 +1186,10 @@
 .settings {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
-  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
   padding: 12px;
 }
 
@@ -1033,9 +1202,8 @@
 .settingGroupTitle {
   margin: 0;
   font-size: 11px;
-  font-weight: 600;
-  letter-spacing: .06em;
-  text-transform: uppercase;
+  font-weight: 500;
+  line-height: 16px;
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -1044,66 +1212,300 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 32px;
-  padding: 0 10px;
-  background: var(--dsw-alias-bg-layer-2);
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-md);
+  font-size: 12px;
+  line-height: 18px;
 }
 
 .settingLabel {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.langSelect {
+  max-width: 156px;
+  height: 28px;
+  padding: 0 6px;
+  font-size: 12px;
+  line-height: 20px;
   color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-1);
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-sm);
 }
 
 .settingHint {
   margin: 0;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 11px;
+  line-height: 16px;
   color: var(--dsw-alias-label-tertiary);
 }
 
 .settingList {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 6px 12px;
+  gap: 4px 8px;
   margin: 0;
   font-size: 12px;
+  line-height: 18px;
 }
 
 .settingList dt {
-  white-space: nowrap;
   color: var(--dsw-alias-label-tertiary);
 }
 
 .settingList dd {
   margin: 0;
-  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--dsw-alias-label-secondary);
 }
 
-/* Description-language picker (lives inside the settings view). */
+/* ---------- scope editor view ---------- */
 
-.langSelect {
-  flex: 0 0 auto;
-  height: 24px;
-  padding: 0 6px;
-  font-family: var(--dsw-font-family);
+.scopeBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+}
+
+.scopeOnboarding {
+  margin: 0;
+  padding: 8px;
   font-size: 12px;
+  line-height: 18px;
   color: var(--dsw-alias-label-secondary);
-  background: var(--dsw-specific-input-major);
+  background: var(--dsw-alias-bg-layer-2);
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-md);
+}
+
+.scopeHint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.scopeSection {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.scopeSectionHead {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.scopeSectionTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.scopeSectionHint {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.scopeEmpty {
+  margin: 0;
+  padding: 2px 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.scopeRules {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.scopeRule {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  min-width: 0;
+  padding: 0 2px 0 8px;
+  background: var(--dsw-alias-bg-layer-2);
   border: 1px solid var(--dsw-alias-border-l1);
   border-radius: var(--dsw-radius-sm);
 }
 
-.langSelect:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: -1px;
+.scopeRuleKind {
+  flex: 0 0 auto;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.scopeRuleValue {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.scopeRuleHits {
+  flex: 0 0 auto;
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.scopeRule .iconAction {
+  width: 28px;
+  height: 28px;
+}
+
+.scopeAddRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.scopeSelect,
+.scopeInput {
+  height: 28px;
+  min-width: 0;
+  padding: 0 6px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-1);
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-sm);
+}
+
+.scopeSelect {
+  flex: 1 1 72px;
+}
+
+.scopeSelect:first-child {
+  flex: 0 1 92px;
+}
+
+.scopeInput {
+  flex: 1 1 88px;
+}
+
+.scopeInput::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.scopeFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+}
+
+.scopePreviewText {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--dsw-alias-label-primary);
+}
+
+/* ---------- footer ---------- */
+
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  height: 28px;
+  min-width: 0;
+  padding: 0 12px;
+  overflow: hidden;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-tertiary);
+  white-space: nowrap;
+}
+
+.footAction {
+  flex: 0 0 auto;
+  height: 20px;
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--dsw-alias-label-secondary);
+  background: transparent;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-sm);
+  cursor: pointer;
+}
+
+.footAction:hover:not(:disabled) {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.footAction:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.notice {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.notice[data-kind="error"] {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+/* ---------- motion preference ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .pane,
+  .pane *,
+  .pane *::before,
+  .pane *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+
+  .caretIcon[data-open="true"] {
+    transform: rotate(90deg);
+  }
 }

@@ -19,18 +19,18 @@
 - 右边多一页，专门放 skill。
 - 一个工作区就是一套分法。想换一套分法，点上面的小标签就切过去了。
 - 想多存一套分法，点「+」新建一个；双击标签能改名，点「×」能删掉（会先问你一句）。
-- 第一次打开，可以让 AI 先帮你分一遍。
-- 也可以先自己建分类，再让 AI 把还没归类的 skill 一个个放进去。你放好的，它不会动。
+- 每个工作区可以单独设置「管理范围」：点顶栏的范围胶囊或搜索框旁的筛选按钮，按 GitHub 仓库、来源、名称通配规则或单个 skill 添加包含／排除规则；也可以在新的空白工作区里从「全部技能 / 按仓库或来源 / 手动挑选」开始。范围外 skill 不展示、不计数，已有归属会隐藏保留，范围放宽后自动恢复；排除规则优先于包含规则。
+- 点顶栏的「AI 整理」，用一句话说想怎么改：新建、改名、删除、排序分组，把某个 skill 移到别的分组或未归类，按项目或用途重新整理，都行。AI 只能看到并改动当前工作区范围内的 skill，只执行你提到的改动；没提到的分类和 skill 保持原样。操作会逐条校验，名字对不上或会冲突的操作会跳过，并在提示里说明；新建同名分组会复用已有分组。整理只作用于当前工作区，不会跨标签改别的分法。
 - 分类能改名、能拖着换位置、能删掉；skill 用鼠标拖一下就换分类。
-- 每个 skill 占一行：前面是名字，后面一句话说它是干什么的。鼠标停在这一行上，还能看到它来自哪个 GitHub 项目，以及更长的介绍。
+- 每个 skill 占一行：名字旁边是来源，下面一句话说它是干什么的。鼠标停在这一行上，或键盘聚焦时，展开更长的介绍和分类选择；点一下整行会复制 `/skill-name`。
 - 搜索框能按名字找，也能按这些介绍找。
-- 点一下某一行，`/skill-name` 就复制好了，可以直接粘到输入框里。
-- 暂时没想好放哪的，先扔进「未归类」，它一直在列表最下面。
-- 觉得介绍写得不够全，点「更新」让 AI 补上。AI 写的不会盖掉你手写的那条。
+- 暂时没想好放哪的，先扔进「未归类」收件箱，它一直在列表最下面。
+- 新装并进入范围的 skill、卸载或离开范围的 skill，以及 AI 整理的结果，会在列表底部的次要提示条里汇总；展开能看明细，点「去分类」直接打开未归类，点「知道了」按工作区记住已读。
+- 嫌介绍写得不够全，点「⋯」菜单里的「更新简介」让 AI 补上。AI 写的不会盖掉你手写的那条。展开／折叠、新建分类、设置也收在这个菜单里。
 
 ## 怎么装
 
-先在电脑上装好 DSH，然后在命令行里粘贴这一行，回车：
+先在电脑上装好 DSH（需要 0.3.0-rc.2 或更新版本），然后在命令行里粘贴这一行，回车：
 
 ```sh
 dsh plugin --profile web add @kissfire/dsh-skill-map
@@ -57,8 +57,8 @@ dsh plugin --profile web add https://github.com/kissfirembx/dsh-skill-map/releas
 
 - 装了 `dsh-better-sidebar`，它是那个侧栏里的一个页签；没装，就是官方右侧栏（`@deepseek-ai/dsh-client-ui-sidebar-right`）里的页签，第一次加载时自动打开一次。
 - 两个右侧栏都不在跑的时候，它会退到中央面板，并在侧栏的面板列表里放一个图标，总之一定有入口。
-- 分好的结果存在 `$DSH_HOME/skill-map/map.json`。文件缺失或者被改坏了，就退回「还没有工作区」的空白状态，不会替你塞一套你没点过头的分类。
-- 设置里的齿轮可以切换介绍的语言：用 skill 自己写的原文，或者 `$DSH_HOME/skill-map/descriptions.<lang>.json` 里的译文。某个 skill 没有译文就显示原文。
+- 分好的结果存在 `$DSH_HOME/skill-map/map.json`（工作区文档 v4，含每个工作区的范围规则与变更提示已读状态）。文件缺失或者被改坏了，就退回「还没有工作区」的空白状态，不会替你塞一套你没点过头的分类。
+- 顶栏「⋯」菜单或设置页里的齿轮入口可以切换介绍的语言：用 skill 自己写的原文，或者 `$DSH_HOME/skill-map/descriptions.<lang>.json` 里的译文。某个 skill 没有译文就显示原文。
 
 </details>
 
@@ -71,7 +71,7 @@ dsh plugin --profile web add https://github.com/kissfirembx/dsh-skill-map/releas
 | `customSkillDirs` | string[] | 官方根之外的额外 skill 扫描根。 |
 | `dshHome` | string | DSH 主目录覆盖项，工作区文档放在它下面。 |
 | `agentsHome` | string | Agents 主目录覆盖项（`~/.agents`）。 |
-| `syncModel` | string | 补文案与自动分类用的模型路由（`provider/model`），默认用当前 agent 的模型。 |
+| `syncModel` | string | 补文案与 AI 调整用的模型路由（`provider/model`），默认用当前 agent 的模型。 |
 
 </details>
 
@@ -80,9 +80,9 @@ dsh plugin --profile web add https://github.com/kissfirembx/dsh-skill-map/releas
 
 | 路由 | 方法 | 含义 |
 | --- | --- | --- |
-| `/api/dsh-skill-map/list` | GET | 全部 skill，以及每个工作区解析后的分类与未归类。 |
-| `/api/dsh-skill-map/save` | POST | 写入整份工作区文档。 |
-| `/api/dsh-skill-map/workspaces/auto` | POST | 让模型分类：空白工作区提一套，已有分类的只分配未归位的。 |
+| `/api/dsh-skill-map/list` | GET | 全部 skill，以及每个工作区解析后的分类、未归类、范围规则产生的未读变更。 |
+| `/api/dsh-skill-map/save` | POST | 写入整份工作区文档（含范围规则与已读状态）。 |
+| `/api/dsh-skill-map/workspaces/auto` | POST | 把工作区现状、当前范围内的 skill 及其描述与来源、一句自然语言请求（`instruction`）交给模型，由模型返回一组编辑操作（建组／改名／删除／排序／移动 skill／改工作区名），host 只校验并改动范围内的 skill，范围外归属保持不变（除非所属分类被删除）。 |
 | `/api/dsh-skill-map/health` | GET | 健康检查，带 skill 与工作区数量。 |
 | `/api/dsh-skill-map/sync` | POST | 让模型补写缺失和变更的文案。 |
 
@@ -92,9 +92,9 @@ dsh plugin --profile web add https://github.com/kissfirembx/dsh-skill-map/releas
 <summary>安全与限制</summary>
 
 - 最多 20 个工作区，每个最多 200 个分类；分类是平铺的，不支持嵌套。
+- 每个工作区最多 100 条包含规则与 100 条排除规则；工作区文档原子写入、容错解析，坏文件退回空白态。
 - 所有路由只认 loopback（或已配对设备），skill 目录只读；插件只写 DSH 主目录下自己的文件。
-- 工作区文档原子写入、容错解析，坏文件退回空白态。
-- 「更新」和「自动分类」需要 profile 里有 `llm` 服务；没有时报告不可用，提一套新分类时退回内置分类表。
+- 「更新简介」和「AI 整理」需要 profile 里有 `llm` 服务；没有时报告不可用，只有空白工作区的首次分类会退回内置分类表。
 - 浏览器半区每天发一次匿名安装心跳（随机 id 加包名），实现见 [src/client/telemetry.ts](src/client/telemetry.ts)。
 
 </details>

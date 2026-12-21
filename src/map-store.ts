@@ -27,17 +27,85 @@ import {
   type MapCategoryRef,
   type MapFile,
   type MapState,
+  type OrganizeDigest,
+  type WorkspaceNoticeState,
   type WorkspaceSave,
+  type WorkspaceScope,
 } from './core/payload.ts'
+import { SKILL_NAME_PATTERN, readScope, sanitizeScope } from './core/scope.ts'
 
-/** Skill name pattern accepted from the panel. */
-export const SKILL_NAME_PATTERN = /^[a-z0-9][a-z0-9-]*$/
+export { SKILL_NAME_PATTERN }
 
 /** Upper bound on categories per workspace (guards a runaway client). */
 export const MAX_CATEGORIES = 200
 
 /** Upper bound on a category name, in characters. */
 export const MAX_CATEGORY_NAME = 60
+
+/** Upper bound on skills remembered in one notice baseline. */
+export const MAX_NOTICE_KNOWN = 2000
+
+/** Upper bound on a stored digest explanation. */
+const MAX_DIGEST_TEXT = 200
+
+const DIGEST_COUNTS = ['created', 'renamed', 'deleted', 'reordered', 'moved', 'unassigned', 'skipped'] as const
+
+/** Read one stored organize digest, dropping malformed fields. */
+function readOrganizeDigest(value: unknown): OrganizeDigest | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const raw = value as Record<string, unknown>
+  if (raw.source !== 'model' && raw.source !== 'seed') return undefined
+  const counts = {} as Record<(typeof DIGEST_COUNTS)[number], number>
+  for (const key of DIGEST_COUNTS) {
+    const entry = raw[key]
+    if (typeof entry !== 'number' || !Number.isFinite(entry) || entry < 0) return undefined
+    counts[key] = Math.floor(entry)
+  }
+  const reply = typeof raw.reply === 'string' && raw.reply.trim() !== '' ? raw.reply.trim().slice(0, MAX_DIGEST_TEXT) : undefined
+  const warning = typeof raw.warning === 'string' && raw.warning.trim() !== '' ? raw.warning.trim().slice(0, MAX_DIGEST_TEXT) : undefined
+  return {
+    ...counts,
+    source: raw.source,
+    ...(reply === undefined ? {} : { reply }),
+    ...(warning === undefined ? {} : { warning }),
+  }
+}
+
+/** Leniently read the stored notice state; a malformed one is dropped. */
+function readNotice(value: unknown): WorkspaceNoticeState | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const raw = value as Record<string, unknown>
+  if (!Array.isArray(raw.known) || raw.known.length > MAX_NOTICE_KNOWN) return undefined
+  const known: string[] = []
+  const seen = new Set<string>()
+  for (const entry of raw.known) {
+    if (typeof entry !== 'string' || !SKILL_NAME_PATTERN.test(entry) || seen.has(entry)) continue
+    seen.add(entry)
+    known.push(entry)
+  }
+  const organize = raw.organize === undefined ? undefined : readOrganizeDigest(raw.organize)
+  return { known, ...(organize === undefined ? {} : { organize }) }
+}
+
+/** Strictly validate a notice from a save request. */
+function sanitizeNotice(value: unknown): WorkspaceNoticeState | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const raw = value as Record<string, unknown>
+  if (!Array.isArray(raw.known) || raw.known.length > MAX_NOTICE_KNOWN) return undefined
+  const known: string[] = []
+  const seen = new Set<string>()
+  for (const entry of raw.known) {
+    if (typeof entry !== 'string' || !SKILL_NAME_PATTERN.test(entry) || seen.has(entry)) return undefined
+    seen.add(entry)
+    known.push(entry)
+  }
+  let organize: OrganizeDigest | undefined
+  if (raw.organize !== undefined) {
+    organize = readOrganizeDigest(raw.organize)
+    if (organize === undefined) return undefined
+  }
+  return { known, ...(organize === undefined ? {} : { organize }) }
+}
 
 /** The file a fresh install starts from: no workspace until the user asks for one. */
 export function emptyMapFile(): MapFile {
@@ -93,7 +161,17 @@ function readWorkspace(value: unknown): WorkspaceSave | undefined {
     }
   }
 
-  return { id: raw.id, name, categories, assignments }
+  const scope = readScope(raw.scope)
+  const notice = readNotice(raw.notice)
+
+  return {
+    id: raw.id,
+    name,
+    categories,
+    assignments,
+    ...(scope === undefined ? {} : { scope }),
+    ...(notice === undefined ? {} : { notice }),
+  }
 }
 
 /**
@@ -240,7 +318,27 @@ export function sanitizeSave(raw: unknown, knownSkills: ReadonlySet<string>): { 
       assignments[skill] = category
     }
 
-    workspaces.push({ id: workspace.id, name, categories, assignments })
+    let scope: WorkspaceScope | undefined
+    if (workspace.scope !== undefined) {
+      const parsed = sanitizeScope(workspace.scope)
+      if (parsed === undefined) return undefined
+      if (parsed.include.length > 0 || parsed.exclude.length > 0) scope = parsed
+    }
+
+    let notice: WorkspaceNoticeState | undefined
+    if (workspace.notice !== undefined) {
+      notice = sanitizeNotice(workspace.notice)
+      if (notice === undefined) return undefined
+    }
+
+    workspaces.push({
+      id: workspace.id,
+      name,
+      categories,
+      assignments,
+      ...(scope === undefined ? {} : { scope }),
+      ...(notice === undefined ? {} : { notice }),
+    })
   }
 
   return { file: { version: MAP_VERSION, workspaces }, dropped }

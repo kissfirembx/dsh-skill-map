@@ -3,7 +3,7 @@
  * same-origin fetch; the host enforces the trust fence on its side.
  */
 
-import type { AutoResponse, MapPayload, SaveRequest, SaveResponse } from '../core/payload.ts'
+import type { AutoRequest, AutoResponse, MapPayload, SaveRequest, SaveResponse } from '../core/payload.ts'
 
 /** Route paths mirrored from the host (src/routes.ts ROUTES). */
 const API = {
@@ -65,14 +65,18 @@ export class SkillMapApi {
   }
 
   /**
-   * Ask the host to classify the inventory. With no workspace id it creates the
-   * first workspace; with one it fills that blank tab.
+   * Ask the host's AI editor to run the user's request. With no workspace id it
+   * creates the first workspace; with one it edits that workspace. The model
+   * returns operations (create, rename, delete or reorder categories; move
+   * skills; rename the workspace), and `instruction` is the user's own request.
+   * Empty means the first-run sort for a blank workspace.
    */
-  async auto(workspaceId?: string): Promise<AutoResponse> {
-    return this.request<AutoResponse>(API.auto, {
-      method: 'POST',
-      body: workspaceId === undefined ? {} : { workspaceId },
-    })
+  async auto(workspaceId?: string, options: { instruction?: string } = {}): Promise<AutoResponse> {
+    const request: AutoRequest = {
+      ...(workspaceId === undefined ? {} : { workspaceId }),
+      ...(options.instruction === undefined || options.instruction === '' ? {} : { instruction: options.instruction }),
+    }
+    return this.request<AutoResponse>(API.auto, { method: 'POST', body: request })
   }
 
   private async request<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {

@@ -17,11 +17,14 @@ import {
   type SkillEntry,
   type SkillOrigin,
   type SkillSummaryEntry,
+  type WorkspaceChanges,
+  type WorkspaceNoticeState,
   type WorkspaceSave,
 } from './payload.ts'
 import { fingerprint } from './fingerprint.ts'
 import { summarize } from './summary.ts'
 import { SEED_CATEGORIES, SEED_ENTRIES } from './taxonomy.ts'
+import { hasScopeRules, managedSkills, type ScopeSkill } from './scope.ts'
 
 /**
  * The classification a fresh install can start from: the shipped seed categories
@@ -63,17 +66,50 @@ export function compactDescription(text: string): string {
  * exists is treated as unplaced rather than inventing a category. Category order
  * is the stored array order (the user's own ordering); members and the unassigned
  * bucket are name-sorted.
- * @param state - one workspace's category list and placements.
- * @param names - the inventory names, already deduped.
+ *
+ * When the workspace has a scope, only managed skills appear in categories or
+ * unassigned. Placements for out-of-scope skills that still point at a live
+ * category ride along in `hiddenAssignments`, so the panel can save the whole
+ * document back without dropping them.
+ * @param state - one workspace's category list, placements and optional scope.
+ * @param skills - the inventory, already deduped, with origin metadata for scope matching.
  * @returns the workspace as the panel renders it.
  */
+/**
+ * Compute the unread change view for one workspace: skills that entered the
+ * managed set since the last acknowledgement, skills that left it (uninstalled
+ * or filtered out by a scope rule), plus any organize summary still pending.
+ * @param notice - stored acknowledgement state; absent means "no baseline yet".
+ * @param managedNames - every skill the workspace currently manages.
+ * @returns the unread changes, or undefined when there is nothing to show.
+ */
+export function resolveChanges(
+  notice: WorkspaceNoticeState | undefined,
+  managedNames: readonly string[],
+): WorkspaceChanges | undefined {
+  if (notice === undefined) return undefined
+  const managed = new Set(managedNames)
+  const known = new Set(notice.known)
+  const added = managedNames.filter((name) => !known.has(name)).slice().sort((a, b) => a.localeCompare(b))
+  const removed = notice.known.filter((name) => !managed.has(name)).slice().sort((a, b) => a.localeCompare(b))
+  if (added.length === 0 && removed.length === 0 && notice.organize === undefined) return undefined
+  return {
+    added,
+    removed,
+    ...(notice.organize === undefined ? {} : { organize: notice.organize }),
+  }
+}
+
 export function resolveWorkspace(
-  state: Pick<WorkspaceSave, 'categories' | 'assignments'>,
-  names: readonly string[],
-): Pick<MapWorkspace, 'categories' | 'unassigned'> {
+  state: Pick<WorkspaceSave, 'categories' | 'assignments' | 'scope'>,
+  skills: readonly ScopeSkill[],
+): Pick<MapWorkspace, 'categories' | 'unassigned' | 'hiddenAssignments'> {
+  const visible = managedSkills(state.scope, skills)
+  const visibleNames = visible.map((skill) => skill.name)
+  const visibleSet = new Set(visibleNames)
   const knownCategories = new Set(state.categories.map((category) => category.id))
   const placedBy = new Map<string, string>()
-  for (const name of names) {
+  for (const name of visibleNames) {
     const category = state.assignments[name]
     if (category !== undefined && knownCategories.has(category)) placedBy.set(name, category)
   }
@@ -81,15 +117,26 @@ export function resolveWorkspace(
   const categories: MapCategory[] = state.categories.map((category) => ({
     id: category.id,
     name: category.name,
-    skills: names.filter((name) => placedBy.get(name) === category.id).slice().sort((a, b) => a.localeCompare(b)),
+    skills: visibleNames.filter((name) => placedBy.get(name) === category.id).slice().sort((a, b) => a.localeCompare(b)),
   }))
 
-  const unassigned = names
+  const unassigned = visibleNames
     .filter((name) => !placedBy.has(name))
     .slice()
     .sort((a, b) => a.localeCompare(b))
 
-  return { categories, unassigned }
+  const hiddenAssignments: Record<string, string> = {}
+  for (const skill of skills) {
+    if (visibleSet.has(skill.name)) continue
+    const category = state.assignments[skill.name]
+    if (category !== undefined && knownCategories.has(category)) hiddenAssignments[skill.name] = category
+  }
+
+  return {
+    categories,
+    unassigned,
+    ...(Object.keys(hiddenAssignments).length > 0 ? { hiddenAssignments } : {}),
+  }
 }
 
 /** Input for assembleMap. */
@@ -135,12 +182,29 @@ export function assembleMap(input: AssembleMapInput): MapPayload {
     inventory.push(skill)
   }
   const names = inventory.map((skill) => skill.name)
-
-  const workspaces: MapWorkspace[] = input.workspaces.map((workspace) => ({
-    id: workspace.id,
-    name: workspace.name,
-    ...resolveWorkspace(workspace, names),
+  const scopeSkills: ScopeSkill[] = inventory.map((skill) => ({
+    name: skill.name,
+    ...(skill.level !== undefined && skill.level !== '' ? { level: skill.level } : {}),
+    ...(skill.project !== undefined && skill.project !== '' ? { project: skill.project } : {}),
+    ...(skill.provider !== undefined && skill.provider !== '' ? { provider: skill.provider } : {}),
+    ...(input.sources?.[skill.name] !== undefined && input.sources[skill.name] !== ''
+      ? { repo: input.sources[skill.name] }
+      : {}),
   }))
+
+  const workspaces: MapWorkspace[] = input.workspaces.map((workspace) => {
+    const resolved = resolveWorkspace(workspace, scopeSkills)
+    const managedNames = [...resolved.categories.flatMap((category) => category.skills), ...resolved.unassigned]
+    const changes = resolveChanges(workspace.notice, managedNames)
+    return {
+      id: workspace.id,
+      name: workspace.name,
+      ...(hasScopeRules(workspace.scope) ? { scope: workspace.scope } : {}),
+      ...resolved,
+      ...(workspace.notice === undefined ? {} : { notice: workspace.notice }),
+      ...(changes === undefined ? {} : { changes }),
+    }
+  })
 
   const descriptions: Record<string, string> = {}
   const summaries: Record<string, string> = {}

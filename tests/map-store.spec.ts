@@ -96,6 +96,44 @@ describe('parseMapFile', () => {
     expect(parseMapFile('{"version":3}')).toBeUndefined()
   })
 
+  it('reads a scope leniently: malformed and duplicate rules are dropped, canonical rules kept', () => {
+    const parsed = parseMapFile(JSON.stringify({
+      version: 4,
+      workspaces: [row({
+        scope: {
+          include: [
+            { kind: 'repo', value: 'Org/Repo' },
+            { kind: 'repo', value: 'org/repo' },
+            { kind: 'repo', value: 'bad' },
+            { kind: 'name', value: 'dbs-*' },
+          ],
+          exclude: [{ kind: 'skill', value: 'alpha' }, 'not an object'],
+        },
+      })],
+    }))
+    expect(parsed?.file.workspaces[0]?.scope).toEqual({
+      include: [
+        { kind: 'repo', value: 'org/repo' },
+        { kind: 'name', value: 'dbs-*' },
+      ],
+      exclude: [{ kind: 'skill', value: 'alpha' }],
+    })
+  })
+
+  it('omits a scope that has no usable rules, keeping the workspace intact', () => {
+    const parsed = parseMapFile(JSON.stringify({
+      version: 4,
+      workspaces: [row({ scope: { include: [{ kind: 'bad', value: 'x' }], exclude: [] } })],
+    }))
+    expect(parsed?.file.workspaces[0]).toEqual({
+      id: 'w1',
+      name: '工作区一',
+      categories: [{ id: 'c1', name: 'One' }],
+      assignments: { alpha: 'c1' },
+    })
+    expect(parsed?.file.workspaces[0] && 'scope' in parsed.file.workspaces[0]).toBe(false)
+  })
+
   it('drops malformed workspace rows, duplicate ids and dangling placements', () => {
     const parsed = parseMapFile(JSON.stringify({
       workspaces: [
@@ -153,6 +191,49 @@ describe('sanitizeSave', () => {
     expect(result?.dropped).toBe(2)
   })
 
+  it('accepts and normalises a well-formed scope', () => {
+    const result = sanitizeSave({
+      workspaces: [row({
+        scope: {
+          include: [{ kind: 'repo', value: 'Org/Repo' }],
+          exclude: [{ kind: 'name', value: 'tmp-*' }],
+        },
+      })],
+    }, known)
+    expect(result?.file.workspaces[0]?.scope).toEqual({
+      include: [{ kind: 'repo', value: 'org/repo' }],
+      exclude: [{ kind: 'name', value: 'tmp-*' }],
+    })
+  })
+
+  it('omits an empty scope from the saved workspace', () => {
+    const result = sanitizeSave({
+      workspaces: [row({ scope: { include: [], exclude: [] } })],
+    }, known)
+    expect(result?.file.workspaces[0]).toEqual({
+      id: 'w1',
+      name: '工作区一',
+      categories: [{ id: 'c1', name: 'One' }],
+      assignments: { alpha: 'c1' },
+    })
+  })
+
+  it('rejects a malformed, invalid or duplicate-filled scope', () => {
+    expect(sanitizeSave({ workspaces: [row({ scope: 'nope' })] }, known)).toBeUndefined()
+    expect(sanitizeSave({ workspaces: [row({ scope: { include: [] } })] }, known)).toBeUndefined()
+    expect(sanitizeSave({
+      workspaces: [row({ scope: { include: [{ kind: 'repo', value: 'bad' }], exclude: [] } })],
+    }, known)).toBeUndefined()
+    expect(sanitizeSave({
+      workspaces: [row({
+        scope: {
+          include: [{ kind: 'repo', value: 'Org/Repo' }, { kind: 'repo', value: 'org/repo' }],
+          exclude: [],
+        },
+      })],
+    }, known)).toBeUndefined()
+  })
+
   it('trims workspace and category names', () => {
     const result = sanitizeSave({
       workspaces: [row({ name: '  甲  ', categories: [{ id: 'c1', name: '  One  ' }] })],
@@ -194,6 +275,10 @@ describe('readMapFile / writeMapFile', () => {
       name: 'One',
       categories: [{ id: 'c1', name: 'One' }],
       assignments: { alpha: 'c1' },
+      scope: {
+        include: [{ kind: 'repo' as const, value: 'org/repo' }],
+        exclude: [{ kind: 'name' as const, value: 'tmp-*' }],
+      },
     }] }
     await writeMapFile(path, file)
     const { file: read, migrated } = await readMapFile(path)
@@ -202,5 +287,49 @@ describe('readMapFile / writeMapFile', () => {
     expect(JSON.parse(await readFile(path, 'utf8'))).toMatchObject({ version: MAP_VERSION })
     const siblings = await readdir(join(path, '..'))
     expect(siblings.filter((name) => name.includes('.tmp-'))).toEqual([])
+  })
+})
+
+describe('workspace notice state', () => {
+  const organize = {
+    created: 1,
+    renamed: 2,
+    deleted: 0,
+    reordered: 1,
+    moved: 3,
+    unassigned: 4,
+    skipped: 0,
+    source: 'model' as const,
+    reply: '整理好了',
+  }
+
+  it('round-trips notice state through sanitizeSave and disk', async () => {
+    const sanitized = sanitizeSave({
+      workspaces: [row({ notice: { known: ['alpha', 'zeta'], organize } })],
+    }, new Set(['alpha', 'zeta']))
+    expect(sanitized?.file.workspaces[0]?.notice).toEqual({ known: ['alpha', 'zeta'], organize })
+    const path = await tempMapPath()
+    await writeMapFile(path, sanitized!.file)
+    const { file } = await readMapFile(path)
+    expect(file.workspaces[0]?.notice).toEqual({ known: ['alpha', 'zeta'], organize })
+  })
+
+  it('rejects a malformed notice in a save request', () => {
+    expect(sanitizeSave({ workspaces: [row({ notice: { known: ['Bad Name'] } })] }, new Set(['alpha']))).toBeUndefined()
+    expect(sanitizeSave({ workspaces: [row({ notice: { known: ['alpha', 'alpha'] } })] }, new Set(['alpha']))).toBeUndefined()
+    expect(sanitizeSave({ workspaces: [row({ notice: { known: ['alpha'], organize: { ...organize, moved: -1 } } })] }, new Set(['alpha']))).toBeUndefined()
+    expect(sanitizeSave({ workspaces: [row({ notice: { known: ['alpha'], organize: { ...organize, source: 'other' } } })] }, new Set(['alpha']))).toBeUndefined()
+  })
+
+  it('drops a malformed stored notice while keeping the workspace', () => {
+    const parsed = parseMapFile(JSON.stringify({
+      version: MAP_VERSION,
+      workspaces: [row({ notice: { known: ['alpha'], organize: { ...organize, moved: 'bad' } } })],
+    }))
+    expect(parsed?.file.workspaces[0]?.id).toBe('w1')
+    // The malformed digest is dropped; the valid baseline survives.
+    expect(parsed?.file.workspaces[0]?.notice).toEqual({ known: ['alpha'] })
+    const broken = parseMapFile(JSON.stringify({ version: MAP_VERSION, workspaces: [row({ notice: 'nope' })] }))
+    expect(broken?.file.workspaces[0]?.notice).toBeUndefined()
   })
 })

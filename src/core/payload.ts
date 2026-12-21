@@ -12,7 +12,7 @@
  */
 
 /** Current map file schema version. */
-export const MAP_VERSION = 3
+export const MAP_VERSION = 4
 
 /** Placeholder the inventory stores when a SKILL.md carries no description. */
 export const MISSING_DESCRIPTION = '(no description)'
@@ -50,6 +50,77 @@ export interface MapCategory extends MapCategoryRef {
   skills: string[]
 }
 
+/** The four ways a workspace scope can name a group of skills. */
+export type ScopeRuleKind = 'repo' | 'source' | 'name' | 'skill'
+
+/**
+ * One scope rule. `repo` matches the install ledger's `owner/repo`, `source`
+ * a source group (bundled / runtime / global / project[:name] / custom[:name] /
+ * provider:name), `name` a glob over skill names, and `skill` one exact name.
+ */
+export interface ScopeRule {
+  kind: ScopeRuleKind
+  value: string
+}
+
+/**
+ * Which skills a workspace manages. An empty include list means every skill;
+ * an exclude rule always wins over an include rule. Absent scope is the same
+ * as "all skills", so files written before scopes existed keep working.
+ */
+export interface WorkspaceScope {
+  include: ScopeRule[]
+  exclude: ScopeRule[]
+}
+
+/** Summary of one AI organize pass, kept until the user acknowledges it. */
+export interface OrganizeDigest {
+  /** Categories created. */
+  created: number
+  /** Categories renamed. */
+  renamed: number
+  /** Categories deleted (their skills returned to unassigned). */
+  deleted: number
+  /** Category-order changes applied. */
+  reordered: number
+  /** Skills whose placement changed, including moves to unassigned. */
+  moved: number
+  /** Managed skills left unassigned after the pass. */
+  unassigned: number
+  /** Operations refused by the host. */
+  skipped: number
+  /** Whether the model or the built-in table produced the result. */
+  source: 'model' | 'seed'
+  /** Model's one-line explanation, when it wrote one. */
+  reply?: string
+  /** Why the built-in table was used or the plan was partly unusable. */
+  warning?: string
+}
+
+/**
+ * Per-workspace acknowledgement state. `known` is the managed skill list the
+ * user last acknowledged (or the baseline captured on creation); `organize` is
+ * the latest AI organize summary awaiting acknowledgement. Both are cleared or
+ * advanced only by an explicit acknowledgement, so ordinary edits never swallow
+ * an unread change.
+ */
+export interface WorkspaceNoticeState {
+  /** Managed skill names at the last acknowledged snapshot. */
+  known: string[]
+  /** Latest organize summary not acknowledged yet. */
+  organize?: OrganizeDigest
+}
+
+/** Unread changes computed for one workspace on list. */
+export interface WorkspaceChanges {
+  /** Managed skills that entered the scope since the last acknowledgement. */
+  added: string[]
+  /** Skills that were managed before and are now gone or outside the scope. */
+  removed: string[]
+  /** Latest organize summary awaiting acknowledgement. */
+  organize?: OrganizeDigest
+}
+
 /** One stored workspace: its name plus the classification it carries. */
 export interface WorkspaceSave {
   id: string
@@ -57,6 +128,10 @@ export interface WorkspaceSave {
   categories: MapCategoryRef[]
   /** Skill name to category id; a skill named here is placed, everything else is unassigned. */
   assignments: Record<string, string>
+  /** Optional management scope; absent means the workspace manages every skill. */
+  scope?: WorkspaceScope
+  /** Optional acknowledgement state for change notices. */
+  notice?: WorkspaceNoticeState
 }
 
 /** The map file: the whole workspace list, versioned as one document. */
@@ -70,8 +145,20 @@ export interface MapWorkspace {
   id: string
   name: string
   categories: MapCategory[]
-  /** Loaded skills this workspace does not place, name-sorted. */
+  /** Managed skills this workspace does not place, name-sorted. */
   unassigned: string[]
+  /** Scope rules; absent means every skill. Only managed skills appear above. */
+  scope?: WorkspaceScope
+  /**
+   * Placements of skills outside the scope, kept so a save round-trip does not
+   * forget them while they are hidden. Only placements naming a live category
+   * are included.
+   */
+  hiddenAssignments?: Record<string, string>
+  /** Stored acknowledgement state, carried through saves untouched unless acknowledged. */
+  notice?: WorkspaceNoticeState
+  /** Unread changes computed against `notice`; absent when there is nothing to show. */
+  changes?: WorkspaceChanges
 }
 
 /**
@@ -230,8 +317,10 @@ export interface SaveResponse {
 
 /** Body of /api/dsh-skill-map/workspaces/auto. */
 export interface AutoRequest {
-  /** Place skills inside this existing workspace instead of creating one. */
+  /** Edit this existing workspace instead of creating one. */
   workspaceId?: string
+  /** Free-form request the user typed; empty means the first-run sort. */
+  instruction?: string
 }
 
 /** Result of /api/dsh-skill-map/workspaces/auto. */
@@ -239,17 +328,28 @@ export interface AutoResponse {
   ok: true
   workspaceId: string
   name: string
-  /**
-   * `create` built a scheme of its own (a new workspace, or a blank one);
-   * `assign` placed skills into categories the user had already built.
-   */
-  mode: 'create' | 'assign'
-  /** Whether the model produced the classification or the built-in table fell back. */
-  source: 'model' | 'seed'
-  /** Skills the pass placed. */
-  assigned: number
-  /** Skills the pass looked at (still unassigned at the time). */
+  /** True when the map file was rewritten. */
+  changed: boolean
+  /** Categories created by this pass. */
+  created: number
+  /** Categories renamed. */
+  renamed: number
+  /** Categories deleted; their skills returned to unassigned. */
+  deleted: number
+  /** Category-order changes applied. */
+  reordered: number
+  /** Skills whose placement changed, including moves to unassigned. */
+  moved: number
+  /** Operations the host refused (unknown name, duplicate, cap, bad shape). */
+  skipped: number
+  /** Skills in the inventory. */
   total: number
-  /** Present when the model was unavailable or unusable. */
+  /** Categories in the workspace after the pass. */
+  categories: number
+  /** Whether the model produced the plan or the built-in table fell back. */
+  source: 'model' | 'seed'
+  /** Model's one-line explanation, when it wrote one. */
+  reply?: string
+  /** Present when the built-in table was used or the plan was partly unusable. */
   warning?: string
 }

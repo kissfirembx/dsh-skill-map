@@ -5,6 +5,7 @@ import {
   newWorkspace,
   nextWorkspaceId,
   removeCategory,
+  toRequest,
   updateWorkspace,
   type Placements,
 } from '../src/client/SkillMapPanel.tsx'
@@ -45,6 +46,30 @@ function document() {
     complete: true,
   }
 }
+
+describe('toRequest', () => {
+  it('keeps the scope and hidden placements whose category still exists', () => {
+    const local = {
+      ...document(),
+      workspaces: [{
+        id: 'w1',
+        name: 'One',
+        categories: [{ id: 'a', name: 'A', skills: ['one'] }],
+        unassigned: ['two'],
+        scope: { include: [{ kind: 'repo' as const, value: 'org/repo' }], exclude: [] },
+        hiddenAssignments: { three: 'a', four: 'gone' },
+      }],
+    }
+    const request = toRequest(local)
+    expect(request.workspaces[0]).toEqual({
+      id: 'w1',
+      name: 'One',
+      categories: [{ id: 'a', name: 'A' }],
+      assignments: { one: 'a', three: 'a' },
+      scope: { include: [{ kind: 'repo', value: 'org/repo' }], exclude: [] },
+    })
+  })
+})
 
 describe('moveSkill', () => {
   it('files the skill under the target category and sorts that category', () => {

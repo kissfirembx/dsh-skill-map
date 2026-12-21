@@ -7,7 +7,6 @@ import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mapPath } from '../src/map-store.ts'
 import { ROUTES, makeRoutes, type SkillMapRoutesDeps } from '../src/routes.ts'
-import { DEFAULT_WORKSPACE_NAME } from '../src/core/payload.ts'
 import { fakeRequest, fakeResponse, makeTempDir, writeSkill } from './helpers.ts'
 
 const tempDirs: string[] = []
@@ -16,8 +15,12 @@ afterEach(async () => {
   for (const dir of tempDirs.splice(0)) await rm(dir, { recursive: true, force: true })
 })
 
-/** Fixture: two project skills plus an empty user home. */
-async function fixture(llm?: SkillMapRoutesDeps['llm']): Promise<{ project: string; dshHome: string; agentsHome: string; routes: WebRoute[] }> {
+/** Fixture: two project skills plus an empty user home (extra skills for partial-fill cases). */
+async function fixture(
+  llm?: SkillMapRoutesDeps['llm'],
+  extraSkills = 0,
+  names: readonly [string, string] = ['alpha', 'zeta'],
+): Promise<{ project: string; dshHome: string; agentsHome: string; routes: WebRoute[] }> {
   const base = await makeTempDir()
   tempDirs.push(base)
   const project = join(base, 'project')
@@ -25,8 +28,12 @@ async function fixture(llm?: SkillMapRoutesDeps['llm']): Promise<{ project: stri
   const agentsHome = join(base, 'home', '.agents')
   await mkdir(join(project, '.git'), { recursive: true })
   await mkdir(agentsHome, { recursive: true })
-  await writeSkill(join(project, '.dsh', 'skills'), 'alpha', { name: 'alpha', description: 'A' })
-  await writeSkill(join(project, '.dsh', 'skills'), 'zeta', { name: 'zeta', description: 'Z' })
+  await writeSkill(join(project, '.dsh', 'skills'), names[0], { name: names[0], description: 'A' })
+  await writeSkill(join(project, '.dsh', 'skills'), names[1], { name: names[1], description: 'Z' })
+  for (let index = 1; index <= extraSkills; index += 1) {
+    const name = `extra${index}`
+    await writeSkill(join(project, '.dsh', 'skills'), name, { name, description: name })
+  }
 
   const deps: SkillMapRoutesDeps = {
     dshHome,
@@ -70,16 +77,23 @@ async function save(routes: WebRoute[], body: unknown): Promise<{ status: number
   return { status: captured.status, body: captured.body as Record<string, unknown> }
 }
 
-/** POST the auto-classify route. */
-async function auto(routes: WebRoute[], body: unknown = {}): Promise<{ status: number; body: Record<string, unknown> }> {
-  const { res, captured } = fakeResponse()
-  await call(routes, ROUTES.auto, fakeRequest({ method: 'POST', url: ROUTES.auto, body }), res)
-  return { status: captured.status, body: captured.body as Record<string, unknown> }
-}
-
 /** The workspaces array the list route served, narrowed for assertions. */
-function workspacesOf(body: Record<string, unknown>): Array<{ id: string; name: string; categories: Array<{ id: string; name: string; skills: string[] }>; unassigned: string[] }> {
-  return body.workspaces as Array<{ id: string; name: string; categories: Array<{ id: string; name: string; skills: string[] }>; unassigned: string[] }>
+function workspacesOf(body: Record<string, unknown>): Array<{
+  id: string
+  name: string
+  categories: Array<{ id: string; name: string; skills: string[] }>
+  unassigned: string[]
+  scope?: unknown
+  hiddenAssignments?: Record<string, string>
+}> {
+  return body.workspaces as Array<{
+    id: string
+    name: string
+    categories: Array<{ id: string; name: string; skills: string[] }>
+    unassigned: string[]
+    scope?: unknown
+    hiddenAssignments?: Record<string, string>
+  }>
 }
 
 describe('skill-map routes', () => {
@@ -249,7 +263,7 @@ describe('skill-map routes', () => {
 
     const onDisk = JSON.parse(await readFile(mapPath(dshHome), 'utf8'))
     expect(onDisk).toEqual({
-      version: 3,
+      version: 4,
       workspaces: [{
         id: 'w1',
         name: '我的分类',
@@ -262,6 +276,55 @@ describe('skill-map routes', () => {
     const shown = workspacesOf(after.body)[0]
     expect(shown?.categories).toEqual([{ id: 'mine', name: '我的分类', skills: ['alpha'] }])
     expect(shown?.unassigned).toEqual(['zeta'])
+  })
+
+  it('round-trips a workspace scope and serves only managed skills', async () => {
+    const { project, agentsHome, dshHome, routes } = await fixture()
+    await writeFile(join(agentsHome, '.skill-lock.json'), JSON.stringify({
+      version: 3,
+      skills: { alpha: { source: 'dontbesilent2025/dbskill', sourceType: 'github' } },
+    }), 'utf8')
+    const saved = await save(routes, {
+      workspaces: [{
+        id: 'w1',
+        name: 'DBS',
+        categories: [{ id: 'c1', name: '核心' }],
+        assignments: { alpha: 'c1', zeta: 'c1' },
+        scope: { include: [{ kind: 'repo', value: 'DontBesilent2025/DBskill' }], exclude: [] },
+      }],
+    })
+    expect(saved.status).toBe(200)
+
+    const { status, body } = await list(routes, project)
+    expect(status).toBe(200)
+    const shown = workspacesOf(body)[0]
+    expect(shown?.scope).toEqual({
+      include: [{ kind: 'repo', value: 'dontbesilent2025/dbskill' }],
+      exclude: [],
+    })
+    expect(shown?.categories).toEqual([{ id: 'c1', name: '核心', skills: ['alpha'] }])
+    expect(shown?.unassigned).toEqual([])
+    expect(shown?.hiddenAssignments).toEqual({ zeta: 'c1' })
+
+    const onDisk = JSON.parse(await readFile(mapPath(dshHome), 'utf8'))
+    expect(onDisk.workspaces[0].scope).toEqual({
+      include: [{ kind: 'repo', value: 'dontbesilent2025/dbskill' }],
+      exclude: [],
+    })
+  })
+
+  it('rejects a save whose scope is malformed', async () => {
+    const { routes } = await fixture()
+    const { status } = await save(routes, {
+      workspaces: [{
+        id: 'w1',
+        name: 'Bad',
+        categories: [],
+        assignments: {},
+        scope: { include: [{ kind: 'repo', value: 'not-a-repo' }], exclude: [] },
+      }],
+    })
+    expect(status).toBe(400)
   })
 
   it('drops placements for skills the host does not serve and reports the count', async () => {
@@ -300,162 +363,5 @@ describe('skill-map routes', () => {
     await call(routes, ROUTES.health, fakeRequest({ method: 'GET', url: `${ROUTES.health}?cwd=${encodeURIComponent(project)}` }), res)
     expect(captured.status).toBe(200)
     expect(captured.body).toMatchObject({ ok: true, plugin: 'skill-map', skills: 2, workspaces: 0 })
-  })
-})
-
-describe('workspace classification', () => {
-  const reply = JSON.stringify({
-    categories: [
-      { name: '甲类', skills: ['alpha', 'zeta'] },
-      { name: '空类', skills: ['ghost'] },
-    ],
-  })
-
-  it('creates the first workspace from the model and drops unknown skills', async () => {
-    const { project, dshHome, routes } = await fixture(llmReplying(reply))
-    const { status, body } = await auto(routes)
-    expect(status).toBe(200)
-    expect(body).toMatchObject({
-      ok: true,
-      workspaceId: 'w1',
-      name: DEFAULT_WORKSPACE_NAME,
-      mode: 'create',
-      source: 'model',
-      assigned: 2,
-      total: 2,
-    })
-
-    const stored = JSON.parse(await readFile(mapPath(dshHome), 'utf8'))
-    expect(stored.workspaces).toEqual([{
-      id: 'w1',
-      name: DEFAULT_WORKSPACE_NAME,
-      categories: [{ id: 'c1', name: '甲类' }],
-      assignments: { alpha: 'c1', zeta: 'c1' },
-    }])
-
-    const after = await list(routes, project)
-    expect(workspacesOf(after.body)).toHaveLength(1)
-  })
-
-  it('fills a blank workspace instead of adding another tab', async () => {
-    const { routes, dshHome } = await fixture(llmReplying(reply))
-    await save(routes, {
-      workspaces: [{ id: 'w1', name: '空白', categories: [], assignments: {} }],
-    })
-    const { status, body } = await auto(routes, { workspaceId: 'w1' })
-    expect(status).toBe(200)
-    expect(body).toMatchObject({ workspaceId: 'w1', name: '空白', mode: 'create', source: 'model' })
-    const stored = JSON.parse(await readFile(mapPath(dshHome), 'utf8'))
-    expect(stored.workspaces).toHaveLength(1)
-    expect(stored.workspaces[0].categories).toEqual([{ id: 'c1', name: '甲类' }])
-  })
-
-  it('places skills into categories the user already built', async () => {
-    const guidedReply = JSON.stringify({
-      categories: [
-        { name: '甲类', skills: ['alpha'] },
-        { name: '乙类', skills: ['zeta'] },
-      ],
-    })
-    const { routes, dshHome } = await fixture(llmReplying(guidedReply))
-    await save(routes, {
-      workspaces: [{
-        id: 'w1',
-        name: '我的分类',
-        categories: [{ id: 'mine', name: '甲类' }, { id: 'other', name: '乙类' }],
-        assignments: {},
-      }],
-    })
-    const { status, body } = await auto(routes, { workspaceId: 'w1' })
-    expect(status).toBe(200)
-    expect(body).toMatchObject({ workspaceId: 'w1', mode: 'assign', source: 'model', assigned: 2 })
-
-    const stored = JSON.parse(await readFile(mapPath(dshHome), 'utf8'))
-    // The user's categories and their ids survive untouched; only placements fill in.
-    expect(stored.workspaces[0].categories).toEqual([{ id: 'mine', name: '甲类' }, { id: 'other', name: '乙类' }])
-    expect(stored.workspaces[0].assignments).toEqual({ alpha: 'mine', zeta: 'other' })
-  })
-
-  it('never moves a skill the user already placed', async () => {
-    // The model puts both skills in 乙类; alpha is already filed under 甲类 and stays.
-    const guidedReply = JSON.stringify({
-      categories: [{ name: '乙类', skills: ['alpha', 'zeta'] }],
-    })
-    const { routes, dshHome } = await fixture(llmReplying(guidedReply))
-    await save(routes, {
-      workspaces: [{
-        id: 'w1',
-        name: '我的分类',
-        categories: [{ id: 'mine', name: '甲类' }, { id: 'other', name: '乙类' }],
-        assignments: { alpha: 'mine' },
-      }],
-    })
-    const { status, body } = await auto(routes, { workspaceId: 'w1' })
-    expect(status).toBe(200)
-    expect(body).toMatchObject({ mode: 'assign', assigned: 1, total: 1 })
-    const stored = JSON.parse(await readFile(mapPath(dshHome), 'utf8'))
-    expect(stored.workspaces[0].assignments).toEqual({ alpha: 'mine', zeta: 'other' })
-  })
-
-  it('rejects a guided pass that places nothing, leaving the file untouched', async () => {
-    // The model invents a category name instead of using the user's.
-    const guidedReply = JSON.stringify({
-      categories: [{ name: '模型自己想的', skills: ['alpha', 'zeta'] }],
-    })
-    const { routes, dshHome } = await fixture(llmReplying(guidedReply))
-    await save(routes, {
-      workspaces: [{
-        id: 'w1',
-        name: '我的分类',
-        categories: [{ id: 'mine', name: '甲类' }],
-        assignments: {},
-      }],
-    })
-    const before = await readFile(mapPath(dshHome), 'utf8')
-    const { status } = await auto(routes, { workspaceId: 'w1' })
-    expect(status).toBe(502)
-    expect(await readFile(mapPath(dshHome), 'utf8')).toBe(before)
-  })
-
-  it('needs the model when the user already built the categories', async () => {
-    const { routes } = await fixture()
-    await save(routes, {
-      workspaces: [{
-        id: 'w1',
-        name: '我的分类',
-        categories: [{ id: 'mine', name: '甲类' }],
-        assignments: {},
-      }],
-    })
-    const { status } = await auto(routes, { workspaceId: 'w1' })
-    // The built-in table cannot answer "which of these categories", so it is not
-    // silently substituted for a scheme the user designed.
-    expect(status).toBe(503)
-  })
-
-  it('refuses when every skill is already placed', async () => {
-    const { routes } = await fixture(llmReplying(reply))
-    await save(routes, {
-      workspaces: [{
-        id: 'w1',
-        name: '我的分类',
-        categories: [{ id: 'c1', name: 'One' }],
-        assignments: { alpha: 'c1', zeta: 'c1' },
-      }],
-    })
-    const { status } = await auto(routes, { workspaceId: 'w1' })
-    expect(status).toBe(409)
-  })
-
-  it('falls back to the built-in categories when the profile has no model', async () => {
-    const { routes } = await fixture()
-    const { status, body } = await auto(routes)
-    expect(status).toBe(200)
-    expect(body).toMatchObject({ ok: true, source: 'seed', workspaceId: 'w1', mode: 'create' })
-  })
-
-  it('rejects an unknown workspace id', async () => {
-    const { routes } = await fixture()
-    expect((await auto(routes, { workspaceId: 'nope' })).status).toBe(404)
   })
 })

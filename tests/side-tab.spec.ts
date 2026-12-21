@@ -58,17 +58,23 @@ function fakeService(registrations: Registration[]): BetterSidebarFace {
 
 const api = {} as SkillMapApi
 
+/** React 19 types leave a bare `ReactElement`'s props as `unknown`. */
+function iconWidth(sizeOrProps: number | { size?: number }): number | undefined {
+  const element = skillMapTabIcon(sizeOrProps) as { props: { width?: number } }
+  return element.props.width
+}
+
 describe('skillMapTabIcon', () => {
   it('accepts a bare size', () => {
-    expect(skillMapTabIcon(20).props.width).toBe(20)
+    expect(iconWidth(20)).toBe(20)
   })
 
   it('accepts a props bag', () => {
-    expect(skillMapTabIcon({ size: 14 }).props.width).toBe(14)
+    expect(iconWidth({ size: 14 })).toBe(14)
   })
 
   it('falls back to a default size when the sidebar passes nothing usable', () => {
-    expect(skillMapTabIcon({}).props.width).toBe(16)
+    expect(iconWidth({})).toBe(16)
   })
 })
 

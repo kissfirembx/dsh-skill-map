@@ -10,3 +10,6 @@ allowBuilds:
   koffi: false
   node-pty: false
   protobufjs: false
+
+# pnpm 11 默认拦截发布不足 24 小时的包；本插件紧跟 DSH 的 rc 版本，需要即时安装。
+minimumReleaseAge: 0
