@@ -11,7 +11,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { mkdir, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
@@ -37,6 +37,7 @@ export const ROUTES = {
   health: '/api/dsh-skill-map/health',
   sync: '/api/dsh-skill-map/sync',
   auto: '/api/dsh-skill-map/workspaces/auto',
+  source: '/api/dsh-skill-map/source',
 } as const
 
 /** URL query helper (first value, decoded). */
@@ -316,6 +317,39 @@ export function makeRoutes(ctx: Context, deps: SkillMapRoutesDeps): WebRoute[] {
             workspaces: file.workspaces.length,
             mapPath: mapFile,
           })
+        } catch (error) {
+          logger.warn(error)
+          writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) })
+        }
+      },
+    },
+    {
+      kind: 'exact',
+      path: ROUTES.source,
+      handler: async (req: IncomingMessage, res: ServerResponse) => {
+        if (!guard(req, res, 'GET')) return
+        try {
+          const url = new URL(req.url ?? '/', 'http://x')
+          const name = (queryParam(url, 'name') ?? '').trim()
+          if (name === '') {
+            writeJson(res, 400, { error: 'missing skill name' })
+            return
+          }
+          const { skills } = await collectSkills(collectOptions(resolveCwd(queryParam(url, 'cwd'))))
+          const skill = skills.find((entry) => entry.name === name)
+          if (skill === undefined) {
+            writeJson(res, 404, { error: 'unknown skill' })
+            return
+          }
+          let source: string | null = null
+          if (skill.path !== undefined && skill.path !== '') {
+            try {
+              source = await readFile(skill.path, 'utf8')
+            } catch {
+              source = null
+            }
+          }
+          writeJson(res, 200, { ok: true, source })
         } catch (error) {
           logger.warn(error)
           writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) })

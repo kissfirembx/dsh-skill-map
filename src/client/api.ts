@@ -12,7 +12,15 @@ const API = {
   health: '/api/dsh-skill-map/health',
   sync: '/api/dsh-skill-map/sync',
   auto: '/api/dsh-skill-map/workspaces/auto',
+  source: '/api/dsh-skill-map/source',
 } as const
+
+/** Body of GET /api/dsh-skill-map/source. */
+export interface SkillSourceResponse {
+  ok: true
+  /** The skill's SKILL.md text, or null when the skill has no readable file. */
+  source: string | null
+}
 
 /** Body of POST /api/dsh-skill-map/sync. */
 export interface SyncResponse {
@@ -62,6 +70,13 @@ export class SkillMapApi {
   /** Ask the host to write copy for every skill that needs it. */
   async sync(): Promise<SyncResponse> {
     return this.request<SyncResponse>(API.sync, { method: 'POST', body: {} })
+  }
+
+  /** Read one skill's SKILL.md text on demand (the list payload stays small). */
+  async source(name: string, cwd?: string): Promise<SkillSourceResponse> {
+    const params = new URLSearchParams({ name })
+    if (typeof cwd === 'string' && cwd.trim() !== '') params.set('cwd', cwd)
+    return this.request<SkillSourceResponse>(`${API.source}?${params.toString()}`)
   }
 
   /**

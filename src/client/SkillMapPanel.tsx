@@ -6,23 +6,25 @@
  * onto Unassigned). Every mutation is persisted as one whole-map save, so the
  * file on disk and the panel can never drift.
  *
- * A skill row is one line: the name, plus its invocation string on hover
- * (clicking the row copies `/name`). Its description stays collapsed and
- * unfolds on hover, or while a search is filtering, so the list keeps its
- * rhythm at rest. The description is searched either way, so a half remembered
- * phrase finds the skill whose name the user forgot.
+ * A skill row is one click target: clicking it copies `/name`; hovering reveals
+ * two quiet icon actions (move to category, open detail). The description sits
+ * on one clamped line and swaps to the copy hint on hover, or while a search is
+ * filtering, so the list keeps its rhythm at rest. The description is searched
+ * either way, so a half remembered phrase finds the skill whose name the user
+ * forgot.
  *
- * Descriptions come from each skill's own SKILL.md, so they keep the language
- * its author wrote. The footer language picker switches to any translation
- * cache kept beside the map file
- * (`<dshHome>/skill-map/descriptions.<lang>.json`); a skill with no row in that
- * cache keeps its source text.
+ * The detail sheet has two tabs: a sparse overview and the raw SKILL.md text,
+ * fetched lazily through the host's `source` route so the list payload stays
+ * small. Descriptions come from each skill's own SKILL.md; a translation cache
+ * kept beside the map file can be selected inside the panel switcher.
  */
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { SkillMapApi } from './api.ts'
-import type { CopyCoverage, DescriptionTranslations, MapCategory, MapCategoryRef, MapPayload, MapWorkspace, SaveRequest, ScopeRule, ScopeRuleKind, SkillOrigin, WorkspaceNoticeState, WorkspaceScope } from '../core/payload.ts'
-import { countRuleHits, managedSkills, normalizeRule } from '../core/scope.ts'
+import type { CopyCoverage, DescriptionTranslations, MapPayload, MapWorkspace, SaveRequest, ScopeRule, ScopeRuleKind, SkillOrigin, WorkspaceNoticeState, WorkspaceScope } from '../core/payload.ts'
+import { MAX_WORKSPACES } from '../core/payload.ts'
+import { countRuleHits, managedSkills, normalizeRule, ruleMatches } from '../core/scope.ts'
+import type { ScopeSkill } from '../core/scope.ts'
 import { originLabel, tt } from './panel-helpers.ts'
 import type { SkillMapKey } from './locales.ts'
 import css from './skill-map-panel.module.css'
@@ -353,89 +355,191 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
-/** The disclosure chevron: rotated a quarter turn while the category is open. */
-function CaretIcon({ open }: { open: boolean }): React.JSX.Element {
+/** localStorage key: the first-use copy hint was dismissed or already used. */
+export const COPY_TIP_DISMISSED_KEY = 'dsh-skill-map:copy-tip-dismissed'
+
+function readCopyTipDismissed(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(COPY_TIP_DISMISSED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function storeCopyTipDismissed(): void {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(COPY_TIP_DISMISSED_KEY, '1')
+  } catch {
+    // Private mode: the in-memory dismissal still holds for this session.
+  }
+}
+
+/** localStorage key: expanded category ids per workspace (absent = all collapsed). */
+export const EXPANDED_CATEGORIES_KEY = 'dsh-skill-map:expanded-categories'
+
+type ExpandedStore = Record<string, string[]>
+
+function readExpandedStore(): ExpandedStore {
+  try {
+    if (typeof localStorage === 'undefined') return {}
+    const raw = localStorage.getItem(EXPANDED_CATEGORIES_KEY)
+    if (raw === null) return {}
+    const parsed: unknown = JSON.parse(raw)
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    const store: ExpandedStore = {}
+    for (const [workspaceId, ids] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!Array.isArray(ids)) continue
+      const clean = Array.from(new Set(ids.filter((id): id is string => typeof id === 'string'))).slice(0, 1000)
+      if (clean.length > 0) store[workspaceId] = clean
+    }
+    return store
+  } catch {
+    return {}
+  }
+}
+
+function storeExpandedStore(store: ExpandedStore): void {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(EXPANDED_CATEGORIES_KEY, JSON.stringify(store))
+  } catch {
+    // Private mode: keep the in-memory expansion state for this mount.
+  }
+}
+
+/* ---------- icons (stroke follows currentColor; no external assets) ---------- */
+
+function BrandIcon(): React.JSX.Element {
   return (
-    <svg
-      className={css.caretIcon}
-      data-open={open}
-      viewBox="0 0 16 16"
-      width="14"
-      height="14"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z" />
+      <path d="M4 7.5 12 12l8-4.5M12 12v9" />
     </svg>
   )
 }
 
-/** Rename action glyph. */
-function RenameIcon(): React.JSX.Element {
+function ChevIcon({ open = true }: { open?: boolean }): React.JSX.Element {
   return (
-    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">
-      <path d="M11.4 2.6a1.7 1.7 0 0 1 2.4 2.4L5.9 12.9l-3.3.8.8-3.3z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    <svg className={open ? css.chev : `${css.chev} ${css.chevClosed}`} width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m6 9 6 6 6-6" />
     </svg>
   )
 }
 
-/** Delete action glyph. */
-function RemoveIcon(): React.JSX.Element {
+function SearchIcon(): React.JSX.Element {
   return (
-    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">
-      <path d="M3 4.5h10M6.5 4.5V3h3v1.5M5 4.5l.6 8.5h4.8l.6-8.5" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.2-3.2" />
     </svg>
   )
 }
 
-/** Back-arrow glyph for subview headers. */
-function BackIcon(): React.JSX.Element {
-  return (
-    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false">
-      <path d="M9.5 3.5 5 8l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
-}
-
-/** Close glyph for a workspace tab. */
-function CloseIcon(): React.JSX.Element {
-  return (
-    <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true" focusable="false">
-      <path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
-  )
-}
-
-/** Plus glyph for the new-workspace tab. */
-function PlusIcon(): React.JSX.Element {
-  return (
-    <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false">
-      <path d="M8 3.5v9M3.5 8h9" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
-  )
-}
-
-/** Three-dot glyph opening the overflow menu. */
-function MoreIcon(): React.JSX.Element {
-  return (
-    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false">
-      <circle cx="3.5" cy="8" r="1.2" fill="currentColor" />
-      <circle cx="8" cy="8" r="1.2" fill="currentColor" />
-      <circle cx="12.5" cy="8" r="1.2" fill="currentColor" />
-    </svg>
-  )
-}
-
-/** Funnel glyph for the scope filter button. */
 function FilterIcon(): React.JSX.Element {
   return (
-    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">
-      <path d="M2.5 3.5h11L9.5 8v4.2l-3 1.3V8z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 6h16" />
+      <path d="M7 12h10" />
+      <path d="M10 18h4" />
     </svg>
   )
 }
 
-const SCOPE_KINDS: readonly ScopeRuleKind[] = ['repo', 'source', 'name', 'skill']
+function MoreIcon(): React.JSX.Element {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <circle cx="5" cy="12" r="1.5" />
+      <circle cx="12" cy="12" r="1.5" />
+      <circle cx="19" cy="12" r="1.5" />
+    </svg>
+  )
+}
+
+function PlusIcon(): React.JSX.Element {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  )
+}
+
+function CopyIcon(): React.JSX.Element {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+    </svg>
+  )
+}
+
+function CheckIcon(): React.JSX.Element {
+  return (
+    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m5 12 4.5 4.5L19 7" />
+    </svg>
+  )
+}
+
+function CloseIcon(): React.JSX.Element {
+  return (
+    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <path d="M6 6l12 12M18 6 6 18" />
+    </svg>
+  )
+}
+
+function EditIcon(): React.JSX.Element {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3Z" />
+      <path d="m13.5 8 3 3" />
+    </svg>
+  )
+}
+
+function RepoIcon(): React.JSX.Element {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 4.5h11a3 3 0 0 1 3 3V20H7a3 3 0 0 1-3-3V6.5a2 2 0 0 1 1-2Z" />
+      <path d="M5 17.5h14" />
+    </svg>
+  )
+}
+
+function DocIcon(): React.JSX.Element {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M6.5 3.5h7.5l4.5 4.5v11a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5Z" />
+      <path d="M14 3.5V8h4.5" />
+      <path d="M8.5 12.5h7M8.5 16h5" />
+    </svg>
+  )
+}
+
+function TagIcon(): React.JSX.Element {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 5.5v5.2a2 2 0 0 0 .6 1.4l7.1 7.1a2 2 0 0 0 2.8 0l4.2-4.2a2 2 0 0 0 0-2.8l-7.1-7.1a2 2 0 0 0-1.4-.6H5a1 1 0 0 0-1 1Z" />
+      <circle cx="8.5" cy="8.5" r="1.2" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+function BackIcon(): React.JSX.Element {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m15 18-6-6 6-6" />
+    </svg>
+  )
+}
+
+function SparkIcon(): React.JSX.Element {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 3.5 13.7 9l5.3 1.7-5.3 1.7L12 17.9l-1.7-5.5L5 10.7 10.3 9 12 3.5Z" />
+      <path d="M18.5 15.5 19.3 18l2.2.8-2.2.8-.8 2.4-.8-2.4-2.2-.8 2.2-.8.8-2.5Z" />
+    </svg>
+  )
+}
 
 function scopeKindLabel(kind: ScopeRuleKind): string {
   return tt(`scope.kind.${kind}` as SkillMapKey)
@@ -459,28 +563,154 @@ function scopeValueLabel(rule: ScopeRule): string {
   return rule.kind === 'source' ? scopeSourceLabel(rule.value) : rule.value
 }
 
+function sameScopeRule(a: ScopeRule, b: ScopeRule): boolean {
+  return a.kind === b.kind && a.value === b.value
+}
+
+function addScopeRule(list: readonly ScopeRule[], rule: ScopeRule): ScopeRule[] {
+  return list.some((entry) => sameScopeRule(entry, rule)) ? [...list] : [...list, rule]
+}
+
+function removeScopeRule(list: readonly ScopeRule[], rule: ScopeRule): ScopeRule[] {
+  return list.filter((entry) => !sameScopeRule(entry, rule))
+}
+
+interface ScopePickState {
+  checked: boolean
+  excluded: boolean
+  byRule: boolean
+  manual: boolean
+  excludedBy: ScopeRule[]
+}
+
+/** One skill row: click to copy, hover reveals the two quiet icon actions. */
+function SkillRow({
+  name,
+  summary,
+  description,
+  categoryLabel,
+  isNew,
+  catMenuOpen,
+  dragging,
+  onCopy,
+  onOpenCat,
+  onOpenDetail,
+  onDragStartSkill,
+  onDragEndSkill,
+}: {
+  name: string
+  summary: string
+  description: string
+  categoryLabel: string
+  isNew: boolean
+  catMenuOpen: boolean
+  dragging: boolean
+  onCopy: (name: string) => void
+  onOpenCat: (name: string, button: HTMLElement) => void
+  onOpenDetail: (name: string) => void
+  onDragStartSkill: (name: string) => void
+  onDragEndSkill: () => void
+}): React.JSX.Element {
+  const rest = summary !== '' ? summary : description
+  const moveTitle = tt('skill.moveTo', { category: categoryLabel })
+  return (
+    <div
+      className={`${css.skill}${catMenuOpen ? ` ${css.hasCatMenu}` : ''}${dragging ? ` ${css.isDragging}` : ''}`}
+      data-skill={name}
+      role="button"
+      tabIndex={0}
+      draggable
+      onClick={() => { onCopy(name) }}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          onCopy(name)
+        }
+      }}
+      onDragStart={(event) => {
+        event.dataTransfer.setData('text/plain', name)
+        event.dataTransfer.effectAllowed = 'move'
+        onDragStartSkill(name)
+      }}
+      onDragEnd={() => { onDragEndSkill() }}
+    >
+      <div className={css.skillMain}>
+        <div className={css.skillTop}>
+          <span className={css.skillName}>{name}</span>
+          {isNew && <span className={css.newDot}>{tt('changes.new')}</span>}
+        </div>
+        <div className={css.skillDesc}>
+          <span className={css.descRest}>{rest}</span>
+          <span className={css.descHover}>
+            {tt('skill.hoverCopy')} <code>{invocationOf(name)}</code>
+          </span>
+        </div>
+      </div>
+      <div className={css.skillActions}>
+        <button
+          type="button"
+          className={css.rowActionBtn}
+          data-open-cat={name}
+          aria-label={moveTitle}
+          title={moveTitle}
+          aria-haspopup="menu"
+          aria-expanded={catMenuOpen}
+          onClick={(event) => {
+            event.stopPropagation()
+            onOpenCat(name, event.currentTarget)
+          }}
+        >
+          <TagIcon />
+        </button>
+        <button
+          type="button"
+          className={css.rowActionBtn}
+          data-open-skill={name}
+          aria-label={tt('skill.viewDetail', { name })}
+          title={tt('skill.detailHint')}
+          onClick={(event) => {
+            event.stopPropagation()
+            onOpenDetail(name)
+          }}
+        >
+          <DocIcon />
+        </button>
+      </div>
+    </div>
+  )
+}
+
 /**
- * The in-panel scope editor: include and exclude rule lists with live hit
- * counts and a footer preview of how many skills the workspace will manage.
+ * The panel contents sheet: rule chips, a compact name-rule adder, and a
+ * searchable skill/repo picker. Edits stay in a local draft until saved;
+ * leaving with unsaved edits asks before discarding them.
  */
 function ScopeView({
   workspace,
   map,
-  initialKind,
-  onMutate,
+  onSave,
   onClose,
 }: {
   workspace: LocalWorkspace
   map: LocalMap
-  initialKind: ScopeRuleKind
-  onMutate: (mutate: (workspace: LocalWorkspace) => LocalWorkspace) => void
+  onSave: (scope: WorkspaceScope | undefined) => void
   onClose: () => void
 }): React.JSX.Element {
-  const [kind, setKind] = useState<ScopeRuleKind>(initialKind)
-  const [value, setValue] = useState('')
+  const [draft, setDraft] = useState<WorkspaceScope>(() => cloneScope(workspace.scope) ?? { include: [], exclude: [] })
+  const [snapshot] = useState(() => JSON.stringify(cloneScope(workspace.scope) ?? { include: [], exclude: [] }))
+  const [tab, setTab] = useState<'skills' | 'repos'>('skills')
+  const [pickQuery, setPickQuery] = useState('')
+  const [ruleMode, setRuleMode] = useState<'include' | 'exclude'>('include')
+  const [ruleInput, setRuleInput] = useState('')
   const [error, setError] = useState<string | undefined>(undefined)
-  const scope = workspace.scope ?? { include: [], exclude: [] }
-  const scopeSkills = useMemo(() => map.skills.map((name) => {
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+
+  const dirty = JSON.stringify(draft) !== snapshot
+  const isAll = draft.include.length === 0
+  const pickQueryLower = pickQuery.trim().toLowerCase()
+
+  const scopeSkills = useMemo<ScopeSkill[]>(() => map.skills.map((name) => {
     const origin = map.origins[name]
     return {
       name,
@@ -490,560 +720,420 @@ function ScopeView({
       ...(origin?.repo !== undefined && origin.repo !== '' ? { repo: origin.repo } : {}),
     }
   }), [map])
-  const hits = useMemo(() => countRuleHits(workspace.scope, scopeSkills), [workspace.scope, scopeSkills])
-  const managed = useMemo(() => managedSkills(workspace.scope, scopeSkills).length, [workspace.scope, scopeSkills])
-  const hasRules = scope.include.length > 0 || scope.exclude.length > 0
 
-  const repos = useMemo(() => {
-    const unique = new Set<string>()
-    for (const name of map.skills) {
-      const repo = map.origins[name]?.repo
-      if (repo !== undefined && repo !== '') unique.add(repo)
+  const skillByName = useMemo(
+    () => new Map(scopeSkills.map((skill) => [skill.name, skill])),
+    [scopeSkills],
+  )
+  const managedSet = useMemo(
+    () => new Set(managedSkills(draft, scopeSkills).map((skill) => skill.name)),
+    [draft, scopeSkills],
+  )
+  const newSkills = useMemo(() => new Set(workspace.changes?.added ?? []), [workspace.changes])
+
+  const ruleDraft = useMemo(() => normalizeRule({ kind: 'name', value: ruleInput }), [ruleInput])
+  const ruleHits = useMemo(() => {
+    if (ruleDraft === undefined) return 0
+    const hits = countRuleHits({ include: [ruleDraft], exclude: [] }, scopeSkills)
+    return hits.include[0] ?? 0
+  }, [ruleDraft, scopeSkills])
+
+  const stateOf = (name: string): ScopePickState => {
+    const skill = skillByName.get(name)
+    const inc = skill === undefined ? [] : draft.include.filter((rule) => ruleMatches(rule, skill))
+    const exc = skill === undefined ? [] : draft.exclude.filter((rule) => ruleMatches(rule, skill))
+    const checked = exc.length === 0 && (isAll || inc.length > 0)
+    return {
+      checked,
+      excluded: exc.length > 0,
+      byRule: inc.some((rule) => rule.kind !== 'skill'),
+      manual: inc.some((rule) => rule.kind === 'skill'),
+      excludedBy: exc,
     }
-    return [...unique].sort((a, b) => a.localeCompare(b))
-  }, [map])
-
-  const sourceOptions = useMemo(() => {
-    const unique = new Set<string>()
-    for (const name of map.skills) {
-      const origin = map.origins[name]
-      if (origin === undefined) continue
-      const level = origin.level ?? ''
-      if (level === 'bundled') unique.add('bundled')
-      else if (level === 'runtime') unique.add('runtime')
-      else if (level.startsWith('user-')) unique.add('global')
-      else if (level.startsWith('project-')) {
-        unique.add('project')
-        if (origin.project !== undefined && origin.project !== '') unique.add(`project:${origin.project}`)
-      } else if (level === 'custom') {
-        unique.add('custom')
-        if (origin.project !== undefined && origin.project !== '') unique.add(`custom:${origin.project}`)
-      }
-      if (origin.provider !== undefined && origin.provider !== '') unique.add(`provider:${origin.provider}`)
-    }
-    return [...unique].sort((a, b) => a.localeCompare(b))
-  }, [map])
-
-  const changeKind = (next: ScopeRuleKind): void => {
-    setKind(next)
-    setValue('')
-    setError(undefined)
   }
 
-  const addRule = (group: 'include' | 'exclude'): void => {
-    const rule = normalizeRule({ kind, value })
+  const skillRows = useMemo(() => {
+    const filtered = map.skills.filter((name) => {
+      if (pickQueryLower === '') return true
+      const repo = map.origins[name]?.repo ?? ''
+      const text = `${name} ${repo} ${map.summaries[name] ?? ''} ${map.descriptions[name] ?? ''}`.toLowerCase()
+      return text.includes(pickQueryLower)
+    })
+    return filtered.sort((a, b) => (
+      Number(managedSet.has(b)) - Number(managedSet.has(a)) || a.localeCompare(b)
+    ))
+  }, [map, pickQueryLower, managedSet])
+
+  const repoRows = useMemo(() => {
+    const groups = new Map<string, string[]>()
+    for (const name of map.skills) {
+      const raw = map.origins[name]?.repo?.trim() ?? ''
+      if (raw === '') continue
+      const key = raw.toLowerCase()
+      const list = groups.get(key)
+      if (list === undefined) groups.set(key, [name])
+      else list.push(name)
+    }
+    return [...groups.entries()]
+      .map(([key, names]) => ({ key, names }))
+      .filter((group) => (
+        pickQueryLower === ''
+        || group.key.includes(pickQueryLower)
+        || group.names.some((name) => name.toLowerCase().includes(pickQueryLower))
+      ))
+      .sort((a, b) => b.names.length - a.names.length || a.key.localeCompare(b.key))
+  }, [map, pickQueryLower])
+
+  const requestClose = (): void => {
+    if (dirty) setConfirmDiscard(true)
+    else onClose()
+  }
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return
+      if (confirmDiscard) {
+        setConfirmDiscard(false)
+        return
+      }
+      if (dirty) setConfirmDiscard(true)
+      else onClose()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('keydown', onKey) }
+  }, [confirmDiscard, dirty, onClose])
+
+  const addNameRule = (): void => {
+    const raw = ruleInput.trim()
+    if (raw === '') return
+    if (raw === '*' || raw === '**') {
+      setError(tt('scope.nameTooBroad'))
+      return
+    }
+    const rule = normalizeRule({ kind: 'name', value: raw })
     if (rule === undefined) {
       setError(tt('scope.invalid'))
       return
     }
-    const list = scope[group]
-    if (list.some((entry) => entry.kind === rule.kind && entry.value === rule.value)) {
+    if (draft[ruleMode].some((entry) => sameScopeRule(entry, rule))) {
       setError(tt('scope.dup'))
       return
     }
-    onMutate((current) => {
-      const next = cloneScope(current.scope) ?? { include: [], exclude: [] }
-      next[group] = [...next[group], rule]
-      return { ...current, scope: next }
-    })
-    setValue('')
+    setDraft({ ...draft, [ruleMode]: [...draft[ruleMode], rule] })
+    setRuleInput('')
     setError(undefined)
   }
 
-  const removeRule = (group: 'include' | 'exclude', index: number): void => {
-    onMutate((current) => {
-      const next = cloneScope(current.scope)
-      if (next === undefined) return current
-      next[group] = next[group].filter((_, position) => position !== index)
-      if (next.include.length === 0 && next.exclude.length === 0) {
-        const { scope: _drop, ...rest } = current
-        return rest
+  const toggleSkill = (name: string): void => {
+    const st = stateOf(name)
+    const skillRule: ScopeRule = { kind: 'skill', value: name }
+    setError(undefined)
+    if (!st.checked && !st.excluded) {
+      setDraft({ ...draft, include: addScopeRule(draft.include, skillRule) })
+      return
+    }
+    if (!st.checked && st.excluded) {
+      const single = st.excludedBy.find((rule) => rule.kind === 'skill')
+      if (single === undefined) {
+        const blocker = st.excludedBy[0]
+        setError(blocker === undefined
+          ? tt('scope.blockedByRule')
+          : tt('scope.blockedBy', { kind: scopeKindLabel(blocker.kind), value: scopeValueLabel(blocker) }))
+        return
       }
-      return { ...current, scope: next }
+      setDraft({ ...draft, exclude: removeScopeRule(draft.exclude, skillRule) })
+      return
+    }
+    if (st.manual && !st.byRule) {
+      setDraft({ ...draft, include: removeScopeRule(draft.include, skillRule) })
+      return
+    }
+    setDraft({ ...draft, exclude: addScopeRule(draft.exclude, skillRule) })
+  }
+
+  const toggleRepo = (key: string): void => {
+    const rule: ScopeRule = { kind: 'repo', value: key }
+    const included = draft.include.some((entry) => entry.kind === 'repo' && entry.value === key)
+    const excluded = draft.exclude.some((entry) => entry.kind === 'repo' && entry.value === key)
+    setError(undefined)
+    if (isAll) {
+      if (excluded) setDraft({ ...draft, exclude: removeScopeRule(draft.exclude, rule) })
+      else setDraft({ ...draft, include: addScopeRule(draft.include, rule) })
+      return
+    }
+    if (included) {
+      setDraft({ ...draft, include: removeScopeRule(draft.include, rule) })
+      return
+    }
+    setDraft({
+      ...draft,
+      include: addScopeRule(draft.include, rule),
+      exclude: removeScopeRule(draft.exclude, rule),
     })
   }
 
-  const renderAdder = (group: 'include' | 'exclude'): React.JSX.Element => (
-    <div className={css.scopeAddRow}>
-      <select
-        className={css.scopeSelect}
-        aria-label={tt('scope.kind')}
-        value={kind}
-        onChange={(event) => { changeKind(event.target.value as ScopeRuleKind) }}
+  const save = (): void => {
+    if (!dirty) {
+      onClose()
+      return
+    }
+    const empty = draft.include.length === 0 && draft.exclude.length === 0
+    onSave(empty ? undefined : draft)
+  }
+
+  const chip = (rule: ScopeRule, group: 'include' | 'exclude'): React.JSX.Element => (
+    <span className={css.ruleChip} key={`${group}:${rule.kind}:${rule.value}`} data-rule-chip={`${group}:${rule.kind}:${rule.value}`}>
+      <span className={css.rcType}>{scopeKindLabel(rule.kind)}</span>
+      <span className={css.rcVal} title={scopeValueLabel(rule)}>{scopeValueLabel(rule)}</span>
+      <button
+        type="button"
+        className={css.rcRemove}
+        aria-label={`${tt('scope.removeRule')} ${scopeValueLabel(rule)}`}
+        onClick={() => {
+          setDraft({ ...draft, [group]: removeScopeRule(draft[group], rule) })
+          setError(undefined)
+        }}
       >
-        {SCOPE_KINDS.map((entry) => (
-          <option key={entry} value={entry}>{scopeKindLabel(entry)}</option>
-        ))}
-      </select>
-      {kind === 'source'
-        ? (
-            <select
-              className={css.scopeSelect}
-              aria-label={tt('scope.pickSource')}
-              value={value}
-              onChange={(event) => { setValue(event.target.value) }}
-            >
-              <option value="">{tt('scope.pickSource')}</option>
-              {sourceOptions.map((entry) => (
-                <option key={entry} value={entry}>{scopeSourceLabel(entry)}</option>
-              ))}
-            </select>
-          )
-        : kind === 'skill'
-          ? (
+        <CloseIcon />
+      </button>
+    </span>
+  )
+
+  const onPickKey = (event: React.KeyboardEvent, action: () => void): void => {
+    if (event.key !== 'Enter' && event.key !== ' ') return
+    event.preventDefault()
+    action()
+  }
+
+  return (
+    <>
+      <div
+        className={css.backdrop}
+        data-dsh-view="scope"
+        data-dsh-part="scope"
+        onClick={(event) => { if (event.target === event.currentTarget) requestClose() }}
+      >
+        <section className={css.sheet} role="dialog" aria-modal="true" aria-label={tt('scope.title')}>
+          <header className={css.sheetHead}>
+            <button type="button" className={css.iconBtn} aria-label={tt('scope.back')} title={tt('scope.back')} onClick={requestClose}>
+              <BackIcon />
+            </button>
+            <span className={css.sheetTitle}>{tt('scope.title')}</span>
+            {dirty && <span className={css.dirtyTag} data-dsh-part="scope-dirty">{tt('scope.dirty')}</span>}
+            <span className={css.sheetSpacer} />
+          </header>
+          <div className={css.sheetBody}>
+            <div className={css.ruleGroups}>
+              <div className={css.ruleGroup} data-rule-group="include">
+                <div className={css.rgHead}>
+                  <span className={css.rgTitle}><i className={`${css.rgDot} ${css.rgInc}`} />{tt('scope.include')}</span>
+                  <span className={css.rgHint}>{tt('scope.includeHintShort')}</span>
+                </div>
+                <div className={css.ruleChips} title={tt('scope.includeHint')}>
+                  {draft.include.length === 0
+                    ? (
+                        <span className={css.ruleChip} data-rule-chip="include:all:all">
+                          <span className={css.rcVal}>{tt('scope.allChip')}</span>
+                        </span>
+                      )
+                    : draft.include.map((rule) => chip(rule, 'include'))}
+                </div>
+              </div>
+              {draft.exclude.length > 0 && (
+                <div className={css.ruleGroup} data-rule-group="exclude">
+                  <div className={css.rgHead}>
+                    <span className={css.rgTitle}><i className={`${css.rgDot} ${css.rgExc}`} />{tt('scope.exclude')}</span>
+                    <span className={css.rgHint}>{tt('scope.excludeHintShort')}</span>
+                  </div>
+                  <div className={css.ruleChips} title={tt('scope.excludeHint')}>
+                    {draft.exclude.map((rule) => chip(rule, 'exclude'))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className={css.ruleAddRow}>
               <select
-                className={css.scopeSelect}
-                aria-label={tt('scope.pickSkill')}
-                value={value}
-                onChange={(event) => { setValue(event.target.value) }}
+                className={css.nrMode}
+                aria-label={tt('scope.mode')}
+                value={ruleMode}
+                onChange={(event) => { setRuleMode(event.target.value as 'include' | 'exclude'); setError(undefined) }}
               >
-                <option value="">{tt('scope.pickSkill')}</option>
-                {map.skills.map((name) => (
-                  <option key={name} value={name}>{name}</option>
-                ))}
+                <option value="include">{tt('scope.mode.include')}</option>
+                <option value="exclude">{tt('scope.mode.exclude')}</option>
               </select>
-            )
-          : (
               <input
                 className={css.scopeInput}
                 type="text"
+                autoComplete="off"
                 spellCheck={false}
-                list={kind === 'repo' ? 'skill-map-repo-options' : undefined}
-                aria-label={scopeKindLabel(kind)}
-                placeholder={kind === 'repo' ? tt('scope.placeholder.repo') : tt('scope.placeholder.name')}
-                value={value}
-                onChange={(event) => { setValue(event.target.value) }}
-                onKeyDown={(event) => { if (event.key === 'Enter') addRule(group) }}
+                aria-label={tt('scope.nameRuleInput')}
+                placeholder={tt('scope.namePlaceholder')}
+                title={tt('scope.placeholder.name')}
+                value={ruleInput}
+                onChange={(event) => { setRuleInput(event.target.value); setError(undefined) }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    addNameRule()
+                  }
+                }}
               />
-            )}
-      <button
-        type="button"
-        className={css.secondaryAction}
-        disabled={value.trim() === ''}
-        onClick={() => { addRule(group) }}
-      >
-        {tt('scope.add')}
-      </button>
-    </div>
-  )
-
-  const renderGroup = (group: 'include' | 'exclude'): React.JSX.Element => (
-    <section className={css.scopeSection}>
-      <header className={css.scopeSectionHead}>
-        <h3 className={css.scopeSectionTitle}>{group === 'include' ? tt('scope.include') : tt('scope.exclude')}</h3>
-        <span className={css.scopeSectionHint}>{group === 'include' ? tt('scope.includeHint') : tt('scope.excludeHint')}</span>
-      </header>
-      {scope[group].length === 0
-        ? <p className={css.scopeEmpty}>{tt('scope.emptyRules')}</p>
-        : (
-            <div className={css.scopeRules}>
-              {scope[group].map((rule, index) => (
-                <div key={`${rule.kind}:${rule.value}`} className={css.scopeRule} data-kind={rule.kind}>
-                  <span className={css.scopeRuleKind}>{scopeKindLabel(rule.kind)}</span>
-                  <span className={css.scopeRuleValue} title={rule.value}>{scopeValueLabel(rule)}</span>
-                  <span className={css.scopeRuleHits}>{tt('scope.hits', { count: hits[group][index] ?? 0 })}</span>
-                  <button
-                    type="button"
-                    className={css.iconAction}
-                    title={tt('scope.removeRule')}
-                    aria-label={`${tt('scope.removeRule')} ${scopeValueLabel(rule)}`}
-                    onClick={() => { removeRule(group, index) }}
-                  >
-                    <CloseIcon />
-                  </button>
-                </div>
-              ))}
+              <button type="button" className={css.scopeAdd} onClick={addNameRule}>
+                {ruleInput.trim() !== '' && ruleDraft !== undefined
+                  ? tt('scope.addHits', { count: ruleHits })
+                  : tt('scope.add')}
+              </button>
             </div>
-          )}
-      {renderAdder(group)}
-    </section>
-  )
+            {error !== undefined && <p className={css.fieldError} role="alert">{error}</p>}
 
-  return (
-    <div className={css.pane} data-dsh-skillmap-view="" data-dsh-plugin="skill-map" data-dsh-view="scope">
-      <header className={css.head} data-dsh-part="head">
-        <button
-          type="button"
-          className={css.iconButton}
-          title={tt('scope.back')}
-          aria-label={tt('scope.back')}
-          onClick={onClose}
-        >
-          <BackIcon />
-        </button>
-        <span className={css.title}>{tt('scope.title')}</span>
-      </header>
-      <div className={css.scopeBody} data-dsh-part="scope">
-        {workspace.categories.length === 0 && <p className={css.scopeOnboarding}>{tt('scope.onboarding')}</p>}
-        <p className={css.scopeHint}>{tt('scope.ruleEditHint')}</p>
-        {error !== undefined && <p className={css.error}>{error}</p>}
-        {renderGroup('include')}
-        {renderGroup('exclude')}
-        <datalist id="skill-map-repo-options">
-          {repos.map((repo) => <option key={repo} value={repo} />)}
-        </datalist>
-      </div>
-      <footer className={css.scopeFoot} data-dsh-part="scope-footer">
-        <span className={css.scopePreviewText}>
-          {hasRules ? tt('scope.preview', { count: managed }) : tt('scope.previewAll', { count: managed })}
-        </span>
-        <button type="button" className={css.secondaryAction} onClick={onClose}>{tt('scope.done')}</button>
-      </footer>
-    </div>
-  )
-}
+            <div className={css.pickToolbar}>
+              <div className={css.scopeTabs} role="tablist" aria-label={tt('scope.pickTab')}>
+                <button
+                  type="button"
+                  className={css.scopeTab}
+                  role="tab"
+                  data-scope-tab="skills"
+                  aria-selected={tab === 'skills'}
+                  onClick={() => { setTab('skills') }}
+                >
+                  {tt('scope.tabSkills')}
+                </button>
+                <button
+                  type="button"
+                  className={css.scopeTab}
+                  role="tab"
+                  data-scope-tab="repos"
+                  aria-selected={tab === 'repos'}
+                  onClick={() => { setTab('repos') }}
+                >
+                  {tt('scope.tabRepos')}
+                </button>
+              </div>
+              <label className={css.sheetSearch}>
+                <SearchIcon />
+                <input
+                  type="search"
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-label={tab === 'skills' ? tt('scope.searchSkills') : tt('scope.searchRepos')}
+                  placeholder={tab === 'skills' ? tt('scope.searchSkills') : tt('scope.searchRepos')}
+                  value={pickQuery}
+                  onChange={(event) => { setPickQuery(event.target.value) }}
+                />
+              </label>
+            </div>
 
-/**
- * The panel's own settings view. Every option the map grows belongs in one of
- * these groups, so adding a setting never means finding room in the list head.
- */
-function SettingsView({
-  language,
-  languages,
-  mapPath,
-  onLanguage,
-  onClose,
-}: {
-  language: string
-  languages: string[]
-  mapPath: string
-  onLanguage: (next: string) => void
-  onClose: () => void
-}): React.JSX.Element {
-  const dir = mapPath.replace(/map\.json$/, '')
-  return (
-    <div className={css.pane} data-dsh-skillmap-view="" data-dsh-plugin="skill-map" data-dsh-view="settings">
-      <header className={css.head} data-dsh-part="head">
-        <button
-          type="button"
-          className={css.iconButton}
-          title={tt('settings.back')}
-          aria-label={tt('settings.back')}
-          onClick={onClose}
-        >
-          <BackIcon />
-        </button>
-        <span className={css.title}>{tt('settings.title')}</span>
-      </header>
-      <div className={css.settings} data-dsh-part="settings">
-        <section className={css.settingGroup}>
-          <h3 className={css.settingGroupTitle}>{tt('settings.display')}</h3>
-          <label className={css.settingRow}>
-            <span className={css.settingLabel}>{tt('desc.language')}</span>
-            <select
-              className={css.langSelect}
-              value={language}
-              aria-label={tt('desc.language')}
-              onChange={(event) => { onLanguage(event.target.value) }}
-            >
-              <option value={SOURCE_LANGUAGE}>{tt('desc.source')}</option>
-              {languages.map((tag) => (
-                <option key={tag} value={tag}>{languageLabel(tag)}</option>
-              ))}
-            </select>
-          </label>
-          <p className={css.settingHint}>{tt('settings.descHint')}</p>
+            <div className={css.pickList}>
+              {tab === 'skills'
+                ? (
+                    skillRows.length === 0
+                      ? (
+                          <div className={css.scopeEmpty}>
+                            <span className={css.scopeEmptyTitle}>{tt('scope.noSkills')}</span>
+                            <span className={css.scopeEmptySub}>{tt('scope.tryAnother')}</span>
+                          </div>
+                        )
+                      : skillRows.map((name) => {
+                          const st = stateOf(name)
+                          const sub = map.summaries[name] ?? map.descriptions[name] ?? ''
+                          return (
+                            <div
+                              key={name}
+                              className={css.pickRow}
+                              role="checkbox"
+                              aria-checked={st.checked}
+                              tabIndex={0}
+                              data-pick-skill={name}
+                              data-checked={st.checked ? 'true' : 'false'}
+                              data-excluded={st.excluded ? 'true' : 'false'}
+                              onClick={() => { toggleSkill(name) }}
+                              onKeyDown={(event) => { onPickKey(event, () => { toggleSkill(name) }) }}
+                            >
+                              <span className={css.pickCheck}><CheckIcon /></span>
+                              <div className={css.pickMain}>
+                                <div className={css.pickName}>
+                                  {name}
+                                  {newSkills.has(name) && <span className={css.newDot}>{tt('changes.new')}</span>}
+                                </div>
+                                {sub !== '' && <div className={css.pickSub}>{sub}</div>}
+                              </div>
+                              {st.excluded && <span className={`${css.pickTag} ${css.pickTagExcl}`}>{tt('scope.excludedTag')}</span>}
+                            </div>
+                          )
+                        })
+                  )
+                : (
+                    repoRows.length === 0
+                      ? (
+                          <div className={css.scopeEmpty}>
+                            <span className={css.scopeEmptyTitle}>{tt('scope.noRepos')}</span>
+                            <span className={css.scopeEmptySub}>{tt('scope.tryAnother')}</span>
+                          </div>
+                        )
+                      : repoRows.map((group) => {
+                          const repoRule: ScopeRule = { kind: 'repo', value: group.key }
+                          const excluded = draft.exclude.some((rule) => sameScopeRule(rule, repoRule))
+                          const included = draft.include.some((rule) => sameScopeRule(rule, repoRule))
+                          const checked = !excluded && included
+                          return (
+                            <div
+                              key={group.key}
+                              className={`${css.pickRow} ${css.pickRepo}`}
+                              role="checkbox"
+                              aria-checked={checked}
+                              tabIndex={0}
+                              data-pick-repo={group.key}
+                              data-checked={checked ? 'true' : 'false'}
+                              data-excluded={excluded ? 'true' : 'false'}
+                              onClick={() => { toggleRepo(group.key) }}
+                              onKeyDown={(event) => { onPickKey(event, () => { toggleRepo(group.key) }) }}
+                            >
+                              <span className={css.pickCheck}><CheckIcon /></span>
+                              <span className={css.repoMark}><RepoIcon /></span>
+                              <div className={css.pickMain}>
+                                <div className={css.pickName}>{group.key}</div>
+                                <div className={css.pickSub}>{tt('scope.skillCount', { count: group.names.length })}</div>
+                              </div>
+                              {excluded && <span className={`${css.pickTag} ${css.pickTagExcl}`}>{tt('scope.excludedTag')}</span>}
+                            </div>
+                          )
+                        })
+                  )}
+            </div>
+          </div>
+          <footer className={css.sheetFoot}>
+            <span className={css.preview}>
+              {tt('scope.preview', { count: managedSet.size, total: map.total })}
+            </span>
+            <button type="button" className={css.primaryBtn} data-dsh-part="scope-save" onClick={save}>
+              {dirty ? tt('scope.saveChanges') : tt('scope.done')}
+            </button>
+          </footer>
         </section>
-        <section className={css.settingGroup}>
-          <h3 className={css.settingGroupTitle}>{tt('settings.data')}</h3>
-          <dl className={css.settingList}>
-            <dt>{tt('settings.mapFile')}</dt>
-            <dd title={mapPath}>{mapPath}</dd>
-            {languages.length === 0
-              ? (
-                  <Fragment>
-                    <dt>{tt('settings.cache')}</dt>
-                    <dd>{tt('settings.noCache')}</dd>
-                  </Fragment>
-                )
-              : languages.map((tag) => (
-                  <Fragment key={tag}>
-                    <dt>{tt('settings.cacheFile', { language: languageLabel(tag) })}</dt>
-                    <dd title={`${dir}descriptions.${tag}.json`}>{`descriptions.${tag}.json`}</dd>
-                  </Fragment>
-                ))}
-          </dl>
-        </section>
       </div>
-    </div>
-  )
-}
 
-/**
- * One skill row: the name with a one-sentence summary beside it at rest. Opening
- * the row (hover, keyboard focus, or an active search) swaps the summary for the
- * skill's origin and its fuller description; while it is open, a category picker
- * sits under the description, so re-filing a skill never requires dragging it
- * across a collapsed list. The picker belongs to the open state only — a row at
- * rest stays one line, and a search that merely reveals the description does not
- * unfold the picker.
- */
-function SkillRow({
-  skill,
-  description,
-  summary,
-  origin,
-  categoryId,
-  categories,
-  dragging,
-  reveal,
-  isNew,
-  onCopy,
-  onDragSkill,
-  onPickCategory,
-}: {
-  skill: string
-  description: string | undefined
-  /** One-sentence summary shown beside the name at rest. */
-  summary: string | undefined
-  /** Origin line shown beside the name at rest. */
-  origin: string | undefined
-  /** The category the row is filed under right now; UNASSIGNED for the remainder bucket. */
-  categoryId: string
-  /** Every placement the picker offers, in the user's category order. */
-  categories: readonly MapCategoryRef[]
-  dragging: boolean
-  /** True while a search is filtering: the row shows its description without hover. */
-  reveal: boolean
-  /** True when this skill entered the scope since the last acknowledgement. */
-  isNew?: boolean
-  onCopy: (skill: string) => void
-  onDragSkill: (skill: string | undefined) => void
-  onPickCategory: (skill: string, categoryId: string) => void
-}): React.JSX.Element {
-  // A mousedown on the picker must not start dragging the row: the dropdown would
-  // never open. The flag is per row, so a drag from anywhere else still works.
-  const pickerDown = useRef(false)
-  return (
-    <div
-      className={css.skill}
-      data-dsh-part="skill"
-      data-dragging={dragging}
-      data-reveal={reveal}
-      data-new={isNew === true}
-      tabIndex={0}
-      aria-label={`${skill} — ${tt('skill.copy')}`}
-      draggable
-      onKeyDown={(event) => {
-        if (event.target !== event.currentTarget) return
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault()
-          onCopy(skill)
-        }
-      }}
-      onMouseDown={(event) => {
-        pickerDown.current = (event.target as HTMLElement | null)?.closest('select') !== null
-      }}
-      onDragStart={(event) => {
-        if (pickerDown.current) {
-          event.preventDefault()
-          return
-        }
-        event.dataTransfer.setData('text/plain', skill)
-        event.dataTransfer.effectAllowed = 'move'
-        onDragSkill(skill)
-      }}
-      onDragEnd={() => { onDragSkill(undefined) }}
-      onClick={() => { onCopy(skill) }}
-    >
-      <span className={css.skillHead}>
-        <span className={css.skillName} title={skill}>{skill}</span>
-        {isNew === true && <span className={css.newBadge}>{tt('changes.newCount', { count: 1 })}</span>}
-        {origin !== undefined && <span className={css.skillOrigin} title={origin}>{origin}</span>}
-      </span>
-      {summary !== undefined && <span className={css.skillSummary} title={summary}>{summary}</span>}
-      {description !== undefined && <span className={css.skillDesc} title={description}>{description}</span>}
-      <span className={css.skillActions} onClick={(event) => { event.stopPropagation() }}>
-        <label className={css.skillCategory}>
-          {tt('skill.category')}
-          <select
-            className={css.skillCategorySelect}
-            value={categoryId}
-            onChange={(event) => { onPickCategory(skill, event.target.value) }}
-          >
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>{category.name}</option>
-            ))}
-            <option value={UNASSIGNED}>{tt('list.unassigned')}</option>
-          </select>
-        </label>
-      </span>
-    </div>
-  )
-}
-
-/** One category row: caret, name, count, actions, plus its members when open. */
-function CategoryRow({
-  category,
-  depth,
-  expanded,
-  renaming,
-  confirming,
-  draft,
-  over,
-  dragging,
-  describe,
-  summarize,
-  originOf,
-  categories,
-  onToggle,
-  onDraft,
-  onCommitRename,
-  onStartRename,
-  onAskRemove,
-  onCancelRemove,
-  onRemove,
-  onCopySkill,
-  onDragSkill,
-  onPickCategory,
-  query,
-  dragHandlers,
-}: {
-  category: MapCategory
-  depth: number
-  expanded: boolean
-  renaming: boolean
-  /** True while the delete bar is open for this category. */
-  confirming: boolean
-  draft: string
-  over: boolean
-  dragging: string | undefined
-  describe: (name: string) => string | undefined
-  summarize: (name: string) => string | undefined
-  originOf: (name: string) => string | undefined
-  /** Every category, so each member row can offer the placement picker. */
-  categories: readonly MapCategoryRef[]
-  onToggle: () => void
-  onDraft: (value: string) => void
-  onCommitRename: () => void
-  onStartRename: () => void
-  /** Arm the delete confirmation; nothing is removed yet. */
-  onAskRemove: () => void
-  /** Disarm it. */
-  onCancelRemove: () => void
-  /** Remove the category for real. */
-  onRemove: () => void
-  onCopySkill: (skill: string) => void
-  onDragSkill: (skill: string | undefined) => void
-  onPickCategory: (skill: string, categoryId: string) => void
-  query: string
-  dragHandlers: {
-    onDragStart: (event: React.DragEvent) => void
-    onDragOver: (event: React.DragEvent) => void
-    onDragLeave: () => void
-    onDrop: (event: React.DragEvent) => void
-    onDragEnd: () => void
-  }
-}): React.JSX.Element {
-  const members = category.skills.filter((skill) => matchesSkill(skill, describe(skill), query))
-  const open = query !== '' ? members.length > 0 : expanded
-
-  return (
-    <section className={css.category} data-dsh-part="category" data-category={category.id}>
-      <div
-        className={css.categoryRow}
-        data-depth={depth}
-        data-over={over}
-        draggable={query === ''}
-        {...dragHandlers}
-      >
-        <button
-          type="button"
-          className={css.caret}
-          aria-expanded={open}
-          aria-label={category.name}
-          onClick={onToggle}
+      {confirmDiscard && (
+        <div
+          className={css.modalBackdrop}
+          data-dsh-view="scope-discard"
+          onClick={(event) => { if (event.target === event.currentTarget) setConfirmDiscard(false) }}
         >
-          <CaretIcon open={open} />
-        </button>
-        {renaming ? (
-          <input
-            className={css.nameInput}
-            value={draft}
-            autoFocus
-            spellCheck={false}
-            placeholder={tt('category.namePlaceholder')}
-            onChange={(event) => { onDraft(event.target.value) }}
-            onBlur={onCommitRename}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') onCommitRename()
-              if (event.key === 'Escape') onDraft(category.name)
-            }}
-          />
-        ) : (
-          <button
-            type="button"
-            className={css.categoryName}
-            title={category.name}
-            onClick={onToggle}
-            onDoubleClick={onStartRename}
-          >
-            {category.name}
-          </button>
-        )}
-        <span className={css.count}>{tt('list.count', { count: members.length })}</span>
-        <span className={css.rowActions}>
-          <button
-            type="button"
-            className={css.iconAction}
-            title={tt('action.rename')}
-            aria-label={tt('action.rename')}
-            onClick={onStartRename}
-          >
-            <RenameIcon />
-          </button>
-          <button
-            type="button"
-            className={css.iconAction}
-            title={tt('action.removeHint')}
-            aria-label={tt('action.remove')}
-            onClick={onAskRemove}
-          >
-            <RemoveIcon />
-          </button>
-        </span>
-      </div>
-      {confirming && (
-        <div className={css.confirmBar} data-dsh-part="remove-confirm">
-          <span className={css.confirmText}>
-            {tt('remove.confirmText', { name: category.name, count: category.skills.length })}
-          </span>
-          <button
-            type="button"
-            className={css.confirmDelete}
-            onClick={onRemove}
-          >
-            {tt('action.removeConfirm')}
-          </button>
-          <button
-            type="button"
-            className={css.confirmCancel}
-            onClick={onCancelRemove}
-          >
-            {tt('action.cancel')}
-          </button>
+          <div className={css.modal} role="dialog" aria-modal="true" aria-label={tt('scope.discardTitle')}>
+            <div className={css.modalTitle}>{tt('scope.discardTitle')}</div>
+            <div className={css.modalSub}>{tt('scope.discardSub')}</div>
+            <div className={css.modalActions}>
+              <button type="button" className={css.secondaryBtn} onClick={() => { setConfirmDiscard(false) }}>
+                {tt('scope.discardKeep')}
+              </button>
+              <button type="button" className={css.dangerBtn} onClick={() => { setConfirmDiscard(false); onClose() }}>
+                {tt('scope.discardConfirm')}
+              </button>
+            </div>
+          </div>
         </div>
       )}
-      {open && members.map((skill) => (
-        <SkillRow
-          key={skill}
-          skill={skill}
-          description={describe(skill)}
-          summary={summarize(skill)}
-          origin={originOf(skill)}
-          categoryId={category.id}
-          categories={categories}
-          dragging={dragging === skill}
-          reveal={query !== ''}
-          onCopy={onCopySkill}
-          onDragSkill={onDragSkill}
-          onPickCategory={onPickCategory}
-        />
-      ))}
-      {members.length === 0 && category.skills.length > 0 && (
-        <p className={css.hint}>{tt('list.noMatch')}</p>
-      )}
-    </section>
+    </>
   )
 }
 
@@ -1054,49 +1144,41 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
   const [error, setError] = useState<string | undefined>(undefined)
   const [notice, setNotice] = useState<Notice | undefined>(undefined)
   const [query, setQuery] = useState('')
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
-  const [unassignedOpen, setUnassignedOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [copyTipDismissed, setCopyTipDismissed] = useState<boolean>(readCopyTipDismissed)
+  const [expandedStore, setExpandedStore] = useState<ExpandedStore>(readExpandedStore)
   const [renamingId, setRenamingId] = useState<string | undefined>(undefined)
   const [confirmingId, setConfirmingId] = useState<string | undefined>(undefined)
   const [draft, setDraft] = useState('')
   const [adding, setAdding] = useState(false)
+  const [quickCat, setQuickCat] = useState('')
   const [overId, setOverId] = useState<string | undefined>(undefined)
   const [draggingSkill, setDraggingSkill] = useState<string | undefined>(undefined)
   const [language, setLanguage] = useState<string>(readStoredLanguage)
-  const [settingsOpen, setSettingsOpen] = useState(false)
   const [scopeOpen, setScopeOpen] = useState(false)
-  const [scopeInitialKind, setScopeInitialKind] = useState<ScopeRuleKind>('repo')
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [changesOpen, setChangesOpen] = useState(false)
-  const [syncing, setSyncing] = useState(false)
-  const [classifying, setClassifying] = useState(false)
-  /** Whether the one-line AI request row is open. */
   const [aiOpen, setAiOpen] = useState(false)
-  /** What the user wants the model to do; empty means "use your judgement". */
   const [aiDraft, setAiDraft] = useState('')
-  const [renamingWsId, setRenamingWsId] = useState<string | undefined>(undefined)
-  const [wsDraft, setWsDraft] = useState('')
+  const [classifying, setClassifying] = useState(false)
+  const [syncing, setSyncing] = useState(false)
+  const [saveState, setSaveState] = useState<'saved' | 'saving' | 'error'>('saved')
+  const [switchOpen, setSwitchOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [catMenu, setCatMenu] = useState<string | undefined>(undefined)
+  const [catPos, setCatPos] = useState<{ left: number; top: number }>({ left: 0, top: 0 })
+  const [wsModal, setWsModal] = useState<{ mode: 'new' | 'rename'; id?: string; value: string } | undefined>(undefined)
   const [pendingDeleteWs, setPendingDeleteWs] = useState<string | undefined>(undefined)
+  const [changesOpen, setChangesOpen] = useState(false)
+  const [detailSkill, setDetailSkill] = useState<string | undefined>(undefined)
+  const [detailTab, setDetailTab] = useState<'overview' | 'source'>('overview')
+  const [sourceCache, setSourceCache] = useState<Record<string, string | null>>({})
+  const [sourceLoading, setSourceLoading] = useState(false)
   const loadSeq = useRef(0)
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const dragCategory = useRef<string | undefined>(undefined)
-  const menuRef = useRef<HTMLDivElement | null>(null)
-
-  useEffect(() => {
-    if (!menuOpen) return
-    const onDown = (event: MouseEvent): void => {
-      if (menuRef.current !== null && !menuRef.current.contains(event.target as Node)) setMenuOpen(false)
-    }
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setMenuOpen(false)
-    }
-    document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [menuOpen])
+  const paneRef = useRef<HTMLDivElement | null>(null)
+  const switchPopRef = useRef<HTMLDivElement | null>(null)
+  const menuPopRef = useRef<HTMLDivElement | null>(null)
+  const catPopRef = useRef<HTMLDivElement | null>(null)
+  const searchInputRef = useRef<HTMLInputElement | null>(null)
 
   /**
    * Adopt a freshly loaded payload, keeping the currently open workspace when it
@@ -1109,6 +1191,7 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
     const pick = preferred !== undefined && ids.has(preferred) ? preferred : next.workspaces[0]?.id
     setActiveId(pick)
     if (pick !== undefined) storeWorkspace(pick)
+    setSaveState('saved')
     return next
   }, [])
 
@@ -1137,19 +1220,47 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
   }, [])
 
   useEffect(() => {
+    storeExpandedStore(expandedStore)
+  }, [expandedStore])
+
+  useEffect(() => {
     if (notice === undefined) return
-    // A failure needs longer on screen than a copy confirmation.
     const timer = setTimeout(() => { setNotice(undefined) }, notice.kind === 'error' ? NOTICE_MS * 2.5 : NOTICE_MS)
     return () => { clearTimeout(timer) }
   }, [notice])
 
+  useEffect(() => {
+    if (!searchOpen) return
+    const input = searchInputRef.current
+    if (input !== null) {
+      input.focus()
+      input.select()
+    }
+  }, [searchOpen])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setSearchOpen(true)
+        setSwitchOpen(false)
+        setMenuOpen(false)
+        setCatMenu(undefined)
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('keydown', onKey) }
+  }, [])
+
   /** Persist the whole map, debounced, keeping the panel responsive. */
   const persist = useCallback((next: LocalMap): void => {
     if (saveTimer.current !== undefined) clearTimeout(saveTimer.current)
+    setSaveState('saving')
     saveTimer.current = setTimeout(() => {
       void api.save(toRequest(next))
-        .then(() => { setNotice(undefined) })
+        .then(() => { setSaveState('saved'); setNotice(undefined) })
         .catch((err: unknown) => {
+          setSaveState('error')
           setNotice({ text: tt('save.failed', { error: err instanceof Error ? err.message : String(err) }), kind: 'error' })
         })
     }, SAVE_DELAY_MS)
@@ -1174,7 +1285,27 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
     return map.workspaces.find((workspace) => workspace.id === activeId) ?? map.workspaces[0]
   }, [map, activeId])
 
-  /** The description this row shows: the chosen language when it has a row, else the source. */
+  const expandedIds = new Set(active === undefined ? [] : (expandedStore[active.id] ?? []))
+  const activeWorkspaceId = active?.id
+
+  /** Flip one category or the unassigned bucket, persisting the workspace's set. */
+  const setOneExpanded = useCallback((id: string, next: boolean): void => {
+    if (activeWorkspaceId === undefined) return
+    setExpandedStore((current) => {
+      const ids = new Set(current[activeWorkspaceId] ?? [])
+      if (next) ids.add(id)
+      else ids.delete(id)
+      return { ...current, [activeWorkspaceId]: [...ids] }
+    })
+  }, [activeWorkspaceId])
+
+  /** Replace the active workspace's expanded set (expand / collapse all). */
+  const setAllExpanded = useCallback((ids: string[]): void => {
+    if (activeWorkspaceId === undefined) return
+    setExpandedStore((current) => ({ ...current, [activeWorkspaceId]: ids }))
+  }, [activeWorkspaceId])
+
+  /** The detailed description in the chosen language, else the source text. */
   const describe = useCallback((name: string): string | undefined => {
     if (map === undefined) return undefined
     if (language !== SOURCE_LANGUAGE) {
@@ -1184,16 +1315,11 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
     return map.descriptions[name]
   }, [map, language])
 
-  /** The one-sentence summary for a row; absent until the inventory carries one. */
+  /** The one-sentence summary for a row. */
   const summaryOf = useCallback((name: string): string | undefined => map?.summaries[name], [map])
-
-  /** The row's origin line, already composed for the active language. */
-  const originOf = useCallback((name: string): string | undefined => originLabel(map?.origins[name]), [map])
 
   const languages = useMemo(() => (map === undefined ? [] : Object.keys(map.translations).sort()), [map])
 
-  // A cache file can disappear between loads; drop back to the source text
-  // rather than leaving the picker on a value no option carries.
   useEffect(() => {
     if (language !== SOURCE_LANGUAGE && map !== undefined && map.translations[language] === undefined) {
       setLanguage(SOURCE_LANGUAGE)
@@ -1205,41 +1331,80 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
     setLanguage(next)
   }, [])
 
+  const matches = useCallback((name: string): boolean => {
+    if (trimmed === '') return true
+    const repo = map?.origins[name]?.repo ?? ''
+    const hay = `${name} ${map?.summaries[name] ?? ''} ${describe(name) ?? ''} ${repo}`.toLowerCase()
+    return hay.includes(trimmed)
+  }, [map, trimmed, describe])
+
   const visible = useMemo(() => {
-    if (active === undefined) return undefined
+    if (active === undefined) return []
     if (trimmed === '') return active.categories
-    return active.categories.filter((category) =>
-      category.skills.some((skill) => matchesSkill(skill, describe(skill), trimmed)))
-  }, [active, trimmed, describe])
+    return active.categories
+      .map((category) => ({ ...category, skills: category.skills.filter((name) => matches(name)) }))
+      .filter((category) => category.skills.length > 0)
+  }, [active, trimmed, matches])
 
   const unassignedVisible = useMemo(() => {
     if (active === undefined) return []
     if (trimmed === '') return active.unassigned
-    return active.unassigned.filter((skill) => matchesSkill(skill, describe(skill), trimmed))
-  }, [active, trimmed, describe])
-
-  // The unassigned bucket is a band pinned under the list: collapsed by default,
-  // opened by the user, and forced open while a search is filtering so matches
-  // there are not hidden behind a closed band.
-  const unassignedExpanded = trimmed !== '' ? unassignedVisible.length > 0 : unassignedOpen
+    return active.unassigned.filter((name) => matches(name))
+  }, [active, trimmed, matches])
+  const unassignedExpanded = trimmed !== '' ? true : expandedIds.has(UNASSIGNED)
 
   const managedCount = active === undefined
     ? 0
     : active.categories.reduce((sum, category) => sum + category.skills.length, 0) + active.unassigned.length
-  const scopeRuleCount = active?.scope === undefined
-    ? 0
-    : active.scope.include.length + active.scope.exclude.length
+  const includeRules = active?.scope?.include ?? []
+  const excludeRules = active?.scope?.exclude ?? []
+  const scopeRuleCount = includeRules.length + excludeRules.length
   const newSkills = useMemo(() => new Set(active?.changes?.added ?? []), [active])
 
-  const allOpen = active !== undefined
-    && active.categories.length > 0
-    && active.categories.every((category) => expanded[category.id] === true)
-    && unassignedOpen
+  const applyAndRefresh = useCallback((next: LocalMap, preferred?: string): Promise<void> => {
+    if (saveTimer.current !== undefined) {
+      clearTimeout(saveTimer.current)
+      saveTimer.current = undefined
+    }
+    setSaveState('saving')
+    return api.save(toRequest(next))
+      .then(() => {
+        setSaveState('saved')
+        return api.list()
+      })
+      .then((payload) => { adopt(payload, preferred) })
+      .catch((err: unknown) => {
+        setSaveState('error')
+        setNotice({ text: tt('save.failed', { error: err instanceof Error ? err.message : String(err) }), kind: 'error' })
+      })
+  }, [adopt, api])
 
-  /**
-   * Apply one change to the workspace the panel is showing and schedule the
-   * document save. The other tabs are carried through untouched.
-   */
+  /** Leave the scope editor without saving the draft. */
+  const closeScope = useCallback((): void => {
+    setScopeOpen(false)
+  }, [])
+
+  /** Write the edited scope, then reload so scope changes show up at once. */
+  const saveScope = useCallback((scope: WorkspaceScope | undefined): void => {
+    setScopeOpen(false)
+    if (map === undefined || active === undefined) return
+    const next = updateWorkspace(map, active.id, (workspace) => {
+      if (scope === undefined) {
+        const { scope: _drop, ...rest } = workspace
+        return rest
+      }
+      return {
+        ...workspace,
+        scope: {
+          include: scope.include.map((rule) => ({ ...rule })),
+          exclude: scope.exclude.map((rule) => ({ ...rule })),
+        },
+      }
+    })
+    void applyAndRefresh(next, active.id)
+  }, [applyAndRefresh, active, map])
+
+  /** Apply one change to the workspace the panel is showing and schedule a save. */
   const mutateActive = useCallback((mutate: (workspace: LocalWorkspace) => LocalWorkspace): void => {
     apply((current) => {
       const id = current.workspaces.some((workspace) => workspace.id === activeId)
@@ -1252,45 +1417,34 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
   const selectWorkspace = useCallback((id: string): void => {
     setActiveId(id)
     storeWorkspace(id)
-    // Per-tab editing state must not leak into the next tab. Category ids are
-    // only unique inside a workspace, so the expansion map is cleared too.
     setQuery('')
+    setSearchOpen(false)
     setAdding(false)
+    setQuickCat('')
+    setRenamingId(undefined)
     setConfirmingId(undefined)
-    setPendingDeleteWs(undefined)
-    setRenamingWsId(undefined)
-    setExpanded({})
-    setUnassignedOpen(false)
     setOverId(undefined)
+    setDraggingSkill(undefined)
     setChangesOpen(false)
     setScopeOpen(false)
+    setAiOpen(false)
+    setAiDraft('')
+    setSwitchOpen(false)
     setMenuOpen(false)
+    setCatMenu(undefined)
+    setDetailSkill(undefined)
+    setPendingDeleteWs(undefined)
+    setWsModal(undefined)
   }, [])
 
-  const openScope = useCallback((kind: ScopeRuleKind = 'repo'): void => {
-    setScopeInitialKind(kind)
+  const openScope = useCallback((): void => {
     setScopeOpen(true)
+    setSwitchOpen(false)
     setMenuOpen(false)
     setAiOpen(false)
+    setCatMenu(undefined)
   }, [])
 
-  /** Leave the scope editor: flush its pending save, then reload so change notices reflect new rules. */
-  const closeScope = useCallback((): void => {
-    setScopeOpen(false)
-    if (map === undefined) return
-    if (saveTimer.current !== undefined) {
-      clearTimeout(saveTimer.current)
-      saveTimer.current = undefined
-    }
-    void api.save(toRequest(map))
-      .then(() => api.list())
-      .then((payload) => { adopt(payload, activeId) })
-      .catch((err: unknown) => {
-        setNotice({ text: tt('save.failed', { error: err instanceof Error ? err.message : String(err) }), kind: 'error' })
-      })
-  }, [activeId, adopt, api, map])
-
-  /** Mark the active workspace's current managed list as seen and clear its unread bar. */
   const acknowledgeChanges = useCallback((openUnassigned = false): void => {
     if (active === undefined) return
     const managed = [...active.categories.flatMap((category) => category.skills), ...active.unassigned]
@@ -1302,26 +1456,41 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
     setChangesOpen(false)
     if (openUnassigned) {
       setQuery('')
-      setUnassignedOpen(true)
-      setTimeout(() => {
-        const target = typeof document === 'undefined' ? null : document.querySelector('[data-dsh-part="unassigned"]')
-        if (target !== null && typeof (target as HTMLElement).scrollIntoView === 'function') {
-          (target as HTMLElement).scrollIntoView({ block: 'nearest' })
-        }
-      }, 0)
+      setOneExpanded(UNASSIGNED, true)
     }
-  }, [active, mutateActive])
+  }, [active, mutateActive, setOneExpanded])
 
-  const createWorkspace = useCallback((): void => {
-    if (map === undefined) return
-    const id = nextWorkspaceId(map.workspaces.map((workspace) => workspace.id))
-    const name = tt('workspace.defaultName', { index: map.workspaces.length + 1 })
-    apply((current) => ({
-      ...current,
-      workspaces: [...current.workspaces, newWorkspace(id, name, current.skills)],
-    }))
-    selectWorkspace(id)
-  }, [apply, map, selectWorkspace])
+  const openWsModal = useCallback((mode: 'new' | 'rename', workspace?: LocalWorkspace): void => {
+    setSwitchOpen(false)
+    setMenuOpen(false)
+    setCatMenu(undefined)
+    setWsModal({
+      mode,
+      ...(workspace === undefined ? {} : { id: workspace.id }),
+      value: mode === 'rename' && workspace !== undefined ? workspace.name : '',
+    })
+  }, [])
+
+  const confirmWsModal = useCallback((): void => {
+    if (wsModal === undefined || map === undefined) return
+    const name = wsModal.value.trim()
+    if (name === '') return
+    if (wsModal.mode === 'new') {
+      if (map.workspaces.length >= MAX_WORKSPACES) {
+        setNotice({ text: tt('workspace.limit', { max: MAX_WORKSPACES }), kind: 'error' })
+        return
+      }
+      const id = nextWorkspaceId(map.workspaces.map((workspace) => workspace.id))
+      const workspace = newWorkspace(id, name, map.skills)
+      apply((current) => ({ ...current, workspaces: [...current.workspaces, workspace] }))
+      selectWorkspace(id)
+    } else if (wsModal.id !== undefined) {
+      const id = wsModal.id
+      apply((current) => updateWorkspace(current, id, (workspace) => ({ ...workspace, name })))
+      setSwitchOpen(false)
+    }
+    setWsModal(undefined)
+  }, [apply, map, selectWorkspace, wsModal])
 
   const removeWorkspace = useCallback((id: string): void => {
     if (map === undefined) return
@@ -1339,15 +1508,6 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
     }
   }, [apply, activeId, map, selectWorkspace])
 
-  /**
-   * Ask the host's AI editor to run the user's request. With no workspace the
-   * host creates the first one; with one, the model reads the workspace, the
-   * skill inventory and the request, then returns operations: create, rename,
-   * delete or reorder categories, move skills, rename the workspace. The host
-   * applies only what the model names, so everything else stays where it is.
-   * An empty request on an existing workspace asks the user for one; a blank
-   * workspace runs the first-run sort.
-   */
   const classify = useCallback((workspaceId?: string, instruction?: string): void => {
     if (classifying || map === undefined) return
     const request = instruction?.trim() ?? ''
@@ -1360,8 +1520,6 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
     }
     setClassifying(true)
     setNotice(undefined)
-    // Persist first: a tab created a moment ago may still be sitting in the save
-    // debounce, and the host cannot edit a workspace it has not seen yet.
     void api.save(toRequest(map))
       .then(() => api.auto(workspaceId, request === '' ? {} : { instruction: request }))
       .then(async (result) => {
@@ -1387,95 +1545,25 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
         setAiDraft('')
         setAiOpen(false)
       })
-      .catch((error: unknown) => {
+      .catch((err: unknown) => {
         setNotice({
-          text: tt('notice.editFailed', { error: error instanceof Error ? error.message : String(error) }),
+          text: tt('notice.editFailed', { error: err instanceof Error ? err.message : String(err) }),
           kind: 'error',
         })
       })
       .finally(() => { setClassifying(false) })
   }, [adopt, api, classifying, map])
 
-  /**
-   * The one-line AI request row, shared by the first-run panel and the list
-   * toolbar. Enter runs it, Escape closes it.
-   */
-  const renderAiBar = (run: () => void): React.JSX.Element => (
-    <div className={css.aiBar} data-dsh-part="ai-bar">
-      <input
-        className={css.aiInput}
-        type="text"
-        autoFocus
-        spellCheck={false}
-        value={aiDraft}
-        placeholder={tt('ai.placeholder')}
-        onChange={(event) => { setAiDraft(event.target.value) }}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') run()
-          if (event.key === 'Escape') setAiOpen(false)
-        }}
-      />
-      <button type="button" className={css.aiAction} disabled={classifying} onClick={run}>
-        {classifying ? tt('workspace.classifying') : tt('ai.run')}
-      </button>
-      <button
-        type="button"
-        className={css.aiClose}
-        aria-label={tt('ai.close')}
-        onClick={() => { setAiOpen(false) }}
-      >
-        ×
-      </button>
-    </div>
-  )
-
-  const copySkill = useCallback((skill: string): void => {
-    void copyText(invocationOf(skill)).then((ok) => {
-      setNotice({
-        text: ok
-          ? tt('notice.copied', { name: invocationOf(skill) })
-          : tt('notice.copyFailed', { name: invocationOf(skill) }),
-        kind: ok ? 'ok' : 'error',
-      })
-    })
-  }, [])
-
-  const moveSkillTo = useCallback((skill: string, toId: string): void => {
-    mutateActive((workspace) => ({ ...workspace, ...moveSkill(workspace, skill, toId) }))
-  }, [mutateActive])
-
-  /**
-   * Re-file a skill from the picker inside its open row. The target category may
-   * be collapsed, so the footer names the destination instead of letting the row
-   * vanish without a trace.
-   */
-  const pickCategory = useCallback((skill: string, toId: string): void => {
-    mutateActive((workspace) => ({ ...workspace, ...moveSkill(workspace, skill, toId) }))
-    const name = toId === UNASSIGNED
-      ? tt('list.unassigned')
-      : active?.categories.find((category) => category.id === toId)?.name
-    if (name !== undefined && name !== '') {
-      setNotice({ text: tt('notice.moved', { name }), kind: 'ok' })
-    }
-  }, [mutateActive, active])
-
-  /**
-   * Run one sync pass: the host asks the model for the copy every unwritten or
-   * changed skill is missing, writes it beside the hand-written file, and this
-   * reloads so the new lines render without a second click.
-   */
   const runSync = useCallback((): void => {
     if (syncing) return
     setSyncing(true)
+    setMenuOpen(false)
     setNotice(undefined)
     void api.sync()
       .then(async (result) => {
         const payload = await api.list()
         adopt(payload, activeId)
         setNotice({
-          // "Nothing to do" is `targets === 0`; an update that wrote nothing while
-          // targets existed is a failure, and saying "everything is current" there
-          // would leave the footer's missing count unexplained.
           text: result.targets === 0
             ? tt('notice.syncCurrent')
             : result.updated === 0
@@ -1486,14 +1574,160 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
           kind: result.failed > 0 || result.updated === 0 ? 'error' : 'ok',
         })
       })
-      .catch((error: unknown) => {
+      .catch((err: unknown) => {
         setNotice({
-          text: tt('notice.syncFailed', { error: error instanceof Error ? error.message : String(error) }),
+          text: tt('notice.syncFailed', { error: err instanceof Error ? err.message : String(err) }),
           kind: 'error',
         })
       })
       .finally(() => { setSyncing(false) })
   }, [adopt, activeId, api, syncing])
+
+  const dismissCopyTip = useCallback((): void => {
+    setCopyTipDismissed(true)
+    storeCopyTipDismissed()
+  }, [])
+
+  const copySkill = useCallback((skill: string): void => {
+    dismissCopyTip()
+    void copyText(invocationOf(skill)).then((ok) => {
+      setNotice({
+        text: ok
+          ? tt('notice.copied', { name: invocationOf(skill) })
+          : tt('notice.copyFailed', { name: invocationOf(skill) }),
+        kind: ok ? 'ok' : 'error',
+      })
+    })
+  }, [dismissCopyTip])
+
+  const moveSkillTo = useCallback((skill: string, toId: string): void => {
+    mutateActive((workspace) => ({ ...workspace, ...moveSkill(workspace, skill, toId) }))
+  }, [mutateActive])
+
+  const pickCategory = useCallback((skill: string, toId: string): void => {
+    mutateActive((workspace) => ({ ...workspace, ...moveSkill(workspace, skill, toId) }))
+    setCatMenu(undefined)
+    const name = toId === UNASSIGNED
+      ? tt('list.unassigned')
+      : active?.categories.find((category) => category.id === toId)?.name
+    if (name !== undefined && name !== '') {
+      setNotice({ text: tt('notice.moved', { name }), kind: 'ok' })
+    }
+  }, [mutateActive, active])
+
+  const openDetail = useCallback((name: string): void => {
+    setDetailSkill(name)
+    setDetailTab('overview')
+    setCatMenu(undefined)
+    setSwitchOpen(false)
+    setMenuOpen(false)
+  }, [])
+
+  // Fetch the source text lazily, once per opened skill (cached afterwards).
+  useEffect(() => {
+    if (detailSkill === undefined) return
+    if (sourceCache[detailSkill] !== undefined) {
+      setSourceLoading(false)
+      return
+    }
+    let cancelled = false
+    setSourceLoading(true)
+    void api.source(detailSkill)
+      .then((result) => {
+        if (cancelled) return
+        setSourceCache((current) => ({ ...current, [detailSkill]: result.source }))
+      })
+      .catch(() => {
+        if (cancelled) return
+        setSourceCache((current) => ({ ...current, [detailSkill]: null }))
+      })
+      .finally(() => {
+        if (!cancelled) setSourceLoading(false)
+      })
+    return () => { cancelled = true }
+  }, [api, detailSkill, sourceCache])
+
+  // Close popovers on outside press and Escape; detail and sheets have their own handlers.
+  useEffect(() => {
+    if (!switchOpen && !menuOpen && catMenu === undefined) return
+    const onDown = (event: MouseEvent): void => {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      if (
+        target.closest('[data-popover]') !== null
+        || target.closest('[data-open-switch]') !== null
+        || target.closest('[data-open-menu]') !== null
+        || target.closest('[data-open-cat]') !== null
+      ) return
+      setSwitchOpen(false)
+      setMenuOpen(false)
+      setCatMenu(undefined)
+    }
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        setSwitchOpen(false)
+        setMenuOpen(false)
+        setCatMenu(undefined)
+      }
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [switchOpen, menuOpen, catMenu])
+
+  useEffect(() => {
+    if (detailSkill === undefined) return
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setDetailSkill(undefined)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('keydown', onKey) }
+  }, [detailSkill])
+
+  useEffect(() => {
+    if (!aiOpen) return
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape' && !classifying) setAiOpen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('keydown', onKey) }
+  }, [aiOpen, classifying])
+
+  useEffect(() => {
+    if (wsModal === undefined && pendingDeleteWs === undefined) return
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        setWsModal(undefined)
+        setPendingDeleteWs(undefined)
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('keydown', onKey) }
+  }, [wsModal, pendingDeleteWs])
+
+  // Anchor the category popover to the tag button that opened it.
+  useLayoutEffect(() => {
+    if (catMenu === undefined) return
+    const pane = paneRef.current
+    const pop = catPopRef.current
+    if (pane === null || pop === null) return
+    const buttons = [...pane.querySelectorAll<HTMLElement>('[data-open-cat]')]
+    const button = buttons.find((entry) => entry.dataset.openCat === catMenu)
+    if (button === undefined) return
+    const pr = pane.getBoundingClientRect()
+    const br = button.getBoundingClientRect()
+    const pw = 188
+    let left = br.right - pr.left - pw
+    left = Math.max(8, Math.min(left, pr.width - pw - 8))
+    let top = br.bottom - pr.top + 6
+    const ph = pop.offsetHeight || 320
+    if (top + ph > pr.height - 8) top = Math.max(8, br.top - pr.top - ph - 6)
+    const next = { left: Math.round(left), top: Math.round(top) }
+    if (next.left !== catPos.left || next.top !== catPos.top) setCatPos(next)
+  }, [catMenu, active, visible, unassignedVisible, catPos.left, catPos.top])
 
   if (map === undefined) {
     return (
@@ -1503,600 +1737,964 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
     )
   }
 
-  // The scope editor replaces the list in place, like settings.
-  if (scopeOpen && active !== undefined) {
-    return (
-      <ScopeView
-        key={active.id}
-        workspace={active}
-        map={map}
-        initialKind={scopeInitialKind}
-        onMutate={mutateActive}
-        onClose={closeScope}
-      />
-    )
+  const detailData = detailSkill === undefined ? undefined : {
+    name: detailSkill,
+    summary: summaryOf(detailSkill) ?? '',
+    detail: describe(detailSkill) ?? '',
+    origin: originLabel(map.origins[detailSkill]),
+    category: active?.categories.find((category) => category.skills.includes(detailSkill))?.name,
   }
+  const source = detailSkill === undefined ? undefined : sourceCache[detailSkill]
 
-  // The settings view replaces the list in place: the sidebar is too narrow for
-  // a dialog, and the tab keeps its own chrome either way.
-  if (settingsOpen) {
-    return (
-      <SettingsView
-        language={language}
-        languages={languages}
-        mapPath={map.mapPath}
-        onLanguage={chooseLanguage}
-        onClose={() => { setSettingsOpen(false) }}
-      />
-    )
-  }
-
-  const total = map.total
-  // Only what the update action can actually fill is surfaced: a skill with no
-  // copy in either layer. The rest of the coverage record (changed, stale) stays
-  // in the payload and the files, unrendered — the footer nudges one update click
-  // instead of showing a to-do list the user has to read.
-  const pendingCopy = map.copy?.missing.length ?? 0
-  const pendingWs = pendingDeleteWs === undefined
-    ? undefined
-    : map.workspaces.find((workspace) => workspace.id === pendingDeleteWs)
-
-  /** Commit an inline tab rename; an empty name keeps the old one. */
-  const commitWorkspaceRename = (): void => {
-    const id = renamingWsId
-    if (id === undefined) return
-    const name = wsDraft.trim()
+  const commitRename = (id: string): void => {
+    const name = draft.trim()
     if (name !== '') {
-      apply((current) => updateWorkspace(current, id, (workspace) => ({ ...workspace, name })))
-    }
-    setRenamingWsId(undefined)
-  }
-
-  /** Compact name list for the collapsed change bar. */
-function shortNames(names: readonly string[], limit: number): string {
-  const head = names.slice(0, limit).join('、')
-  return names.length > limit ? `${head}…` : head
-}
-
-  const renderChangesBar = (): React.JSX.Element | null => {
-    if (active === undefined || active.changes === undefined) return null
-    const changes = active.changes
-    const parts: string[] = []
-    if (changes.added.length > 0) {
-      parts.push(tt('changes.added', { count: changes.added.length, names: shortNames(changes.added, 3) }))
-    }
-    if (changes.removed.length > 0) {
-      parts.push(tt('changes.removed', { count: changes.removed.length, names: shortNames(changes.removed, 2) }))
-    }
-    if (changes.organize !== undefined) {
-      parts.push(tt('changes.organize', {
-        created: changes.organize.created,
-        moved: changes.organize.moved,
-        unassigned: changes.organize.unassigned,
+      mutateActive((workspace) => ({
+        ...workspace,
+        categories: workspace.categories.map((category) => (
+          category.id === id ? { ...category, name } : category
+        )),
       }))
     }
-    const summary = parts.join(' · ')
-    return (
-      <section className={css.changesBar} data-dsh-part="changes" data-open={changesOpen}>
-        <div className={css.changesLine}>
+    setRenamingId(undefined)
+    setDraft('')
+  }
+
+  const submitQuickCat = (): void => {
+    if (active === undefined) return
+    const name = quickCat.trim()
+    if (name === '') return
+    if (active.categories.some((category) => category.name === name)) {
+      setNotice({ text: tt('category.duplicate'), kind: 'error' })
+      return
+    }
+    mutateActive((workspace) => ({
+      ...workspace,
+      categories: [
+        ...workspace.categories,
+        { id: nextCategoryId(workspace.categories.map((category) => category.id)), name, skills: [] },
+      ],
+    }))
+    setQuickCat('')
+    setAdding(false)
+  }
+
+  const closePopovers = (): void => {
+    setSwitchOpen(false)
+    setMenuOpen(false)
+    setCatMenu(undefined)
+  }
+
+  const openAi = (): void => {
+    closePopovers()
+    setAiOpen(true)
+  }
+
+  const managedOf = (workspace: LocalWorkspace): number => (
+    workspace.categories.reduce((sum, category) => sum + category.skills.length, 0) + workspace.unassigned.length
+  )
+
+  const footerSummary = active === undefined
+    ? ''
+    : scopeRuleCount === 0
+      ? tt('footer.summaryAll', { total: map.total })
+      : tt('footer.summaryRules', {
+        managed: managedCount,
+        total: map.total,
+        include: includeRules.length,
+        exclude: excludeRules.length === 0 ? '' : tt('footer.excludeCount', { count: excludeRules.length }),
+      })
+
+  const changeParts: string[] = []
+  if (active?.changes !== undefined) {
+    if (active.changes.added.length > 0) {
+      changeParts.push(tt('changes.addedShort', { count: active.changes.added.length }))
+    }
+    if (active.changes.removed.length > 0) {
+      changeParts.push(tt('changes.removedShort', { count: active.changes.removed.length }))
+    }
+  }
+  if (active?.changes?.organize !== undefined) {
+    changeParts.push(tt('changes.organizeShort'))
+  }
+  const showChanges = active?.changes !== undefined && changeParts.length > 0
+  const organize = active?.changes?.organize
+
+  const renderHeader = (): React.JSX.Element => (
+    <header className={css.titlebar}>
+      <span className={css.brand} aria-hidden="true"><BrandIcon /></span>
+      {active === undefined
+        ? <span className={css.panelTitleStatic}>{tt('entry.label')}</span>
+        : (
+            <button
+              type="button"
+              className={css.panelSwitch}
+              data-open-switch=""
+              aria-haspopup="menu"
+              aria-expanded={switchOpen}
+              onClick={() => {
+                setSwitchOpen((open) => !open)
+                setMenuOpen(false)
+                setCatMenu(undefined)
+              }}
+            >
+              <span className={css.panelName}>{active.name}</span>
+              <ChevIcon />
+            </button>
+          )}
+      {active !== undefined && (
+        <div className={css.titleRight}>
           <button
             type="button"
-            className={css.changesToggle}
-            aria-expanded={changesOpen}
-            aria-label={changesOpen ? tt('changes.collapse') : tt('changes.expand')}
-            onClick={() => { setChangesOpen((open) => !open) }}
+            className={`${css.iconBtn}${searchOpen ? ` ${css.iconBtnActive}` : ''}`}
+            data-dsh-part="search"
+            aria-label={tt('search.open')}
+            aria-expanded={searchOpen}
+            title={tt('search.openTitle')}
+            onClick={() => {
+              if (searchOpen) {
+                setSearchOpen(false)
+                setQuery('')
+              } else {
+                setSearchOpen(true)
+                closePopovers()
+              }
+            }}
           >
-            <CaretIcon open={changesOpen} />
+            <SearchIcon />
           </button>
-          <span className={css.changesSummary} title={summary}>{summary}</span>
-          <span className={css.changesActions}>
-            {changes.added.length > 0 && (
-              <button type="button" className={css.changesPrimary} onClick={() => { acknowledgeChanges(true) }}>
-                {tt('changes.goClassify')}
-              </button>
-            )}
-            <button type="button" className={css.changesAck} onClick={() => { acknowledgeChanges(false) }}>
-              {tt('changes.ack')}
-            </button>
-          </span>
+          <button
+            type="button"
+            className={`${css.iconBtn} ${css.filterBtn}`}
+            data-dsh-part="filter"
+            title={scopeRuleCount > 0 ? tt('action.filterWithCount', { count: scopeRuleCount }) : tt('action.filter')}
+            aria-label={scopeRuleCount > 0 ? tt('action.filterWithCount', { count: scopeRuleCount }) : tt('action.filter')}
+            onClick={openScope}
+          >
+            <FilterIcon />
+            {scopeRuleCount > 0 && <span className={css.filterBadge}>{scopeRuleCount}</span>}
+          </button>
+          <button
+            type="button"
+            className={css.iconBtn}
+            data-open-menu=""
+            data-dsh-part="menu"
+            aria-label={tt('action.more')}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={() => {
+              setMenuOpen((open) => !open)
+              setSwitchOpen(false)
+              setCatMenu(undefined)
+            }}
+          >
+            <MoreIcon />
+          </button>
         </div>
-        {changesOpen && (
-          <div className={css.changesDetails}>
-            {changes.added.length > 0 && (
-              <p className={css.changesDetailRow}>
-                <span className={css.changesDetailLabel}>{tt('changes.addedList')}</span>
-                <span className={css.changesDetailValue}>{changes.added.join('、')}</span>
-              </p>
-            )}
-            {changes.removed.length > 0 && (
-              <p className={css.changesDetailRow}>
-                <span className={css.changesDetailLabel}>{tt('changes.removedList')}</span>
-                <span className={css.changesDetailValue}>{changes.removed.join('、')}</span>
-              </p>
-            )}
-            {changes.organize !== undefined && (
-              <div className={css.changesDetailRow}>
-                <span className={css.changesDetailLabel}>
-                  {`${tt('changes.organizeResult')} · ${changes.organize.source === 'seed' ? tt('changes.sourceSeed') : tt('changes.sourceModel')}`}
-                </span>
-                <span className={css.changesDetailValue}>
-                  {tt('changes.organizeDetails', {
-                    created: changes.organize.created,
-                    renamed: changes.organize.renamed,
-                    deleted: changes.organize.deleted,
-                    reordered: changes.organize.reordered,
-                    moved: changes.organize.moved,
-                    unassigned: changes.organize.unassigned,
-                    skipped: changes.organize.skipped,
-                  })}
-                </span>
-                {changes.organize.reply !== undefined && (
-                  <span className={css.changesDetailValue}>
-                    {tt('notice.aiReply', { reply: changes.organize.reply })}
-                  </span>
-                )}
+      )}
+    </header>
+  )
+
+  if (active === undefined) {
+    return (
+      <div className={css.pane} ref={paneRef} data-dsh-skillmap-view="" data-dsh-plugin="skill-map">
+        {renderHeader()}
+        <main className={css.content}>
+          {error !== undefined && <p className={css.fieldError}>{error}</p>}
+          <div className={css.onboarding} data-dsh-part="blank-workspace">
+            <span className={css.obIcon}><BrandIcon /></span>
+            <div className={css.obTitle}>{tt('workspace.emptyTitle')}</div>
+            <p className={css.obBody}>{tt('workspace.emptyBody', { count: map.total })}</p>
+            <div className={css.obActions}>
+              <button
+                type="button"
+                className={css.primaryBtn}
+                disabled={classifying}
+                onClick={() => { classify(undefined, '') }}
+              >
+                {classifying ? tt('workspace.classifying') : tt('workspace.aiFirst')}
+              </button>
+              <button type="button" className={css.secondaryBtn} onClick={() => { openWsModal('new') }}>
+                {tt('workspace.blank')}
+              </button>
+            </div>
+          </div>
+        </main>
+        {wsModal !== undefined && (
+          <div className={css.modalBackdrop} role="dialog" aria-modal="true" aria-labelledby="wsModalTitle">
+            <div className={css.modal}>
+              <div className={css.modalTitle} id="wsModalTitle">{tt('workspace.newTitle')}</div>
+              <div className={css.modalSub}>{tt('workspace.newSub')}</div>
+              <input
+                className={css.modalInput}
+                type="text"
+                maxLength={40}
+                autoFocus
+                spellCheck={false}
+                value={wsModal.value}
+                placeholder={tt('workspace.newPlaceholder')}
+                onChange={(event) => { setWsModal({ ...wsModal, value: event.target.value }) }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') confirmWsModal()
+                }}
+              />
+              <div className={css.modalActions}>
+                <button type="button" className={css.secondaryBtn} onClick={() => { setWsModal(undefined) }}>{tt('action.cancel')}</button>
+                <button type="button" className={css.primaryBtn} disabled={wsModal.value.trim() === ''} onClick={confirmWsModal}>{tt('workspace.newConfirm')}</button>
               </div>
-            )}
+            </div>
           </div>
         )}
-      </section>
+      </div>
     )
   }
 
   return (
-    <div className={css.pane} data-dsh-skillmap-view="" data-dsh-plugin="skill-map">
-      <header className={css.head} data-dsh-part="head">
-        <span className={css.titleGroup}>
-          <span className={css.title}>{tt('entry.label')}</span>
-        </span>
-        {active !== undefined && (
-          <>
-            <button
-              type="button"
-              className={css.scopePill}
-              title={tt('scope.pillTitle')}
-              onClick={() => { openScope('repo') }}
-            >
-              {tt('scope.pill', { managed: managedCount, total: map.total })}
-            </button>
-            <button
-              type="button"
-              className={css.primaryAction}
-              data-active={aiOpen}
-              disabled={map.total === 0}
-              aria-expanded={aiOpen}
-              onClick={() => { setAiOpen((open) => !open); setMenuOpen(false) }}
-            >
-              {classifying ? tt('workspace.classifying') : tt('ai.open')}
-            </button>
-          </>
-        )}
-        <div className={css.menuWrap} ref={menuRef}>
+    <div className={css.pane} ref={paneRef} data-dsh-skillmap-view="" data-dsh-plugin="skill-map">
+      {renderHeader()}
+
+      {searchOpen && (
+        <div className={css.searchRow} data-dsh-part="search-row">
+          <label className={css.searchBox}>
+            <SearchIcon />
+            <input
+              ref={searchInputRef}
+              type="search"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={tt('search.placeholder')}
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value)
+                setCatMenu(undefined)
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  setSearchOpen(false)
+                  setQuery('')
+                }
+              }}
+            />
+          </label>
           <button
             type="button"
-            className={css.iconButton}
-            title={tt('action.more')}
-            aria-label={tt('action.more')}
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            onClick={() => { setMenuOpen((open) => !open) }}
+            className={css.searchCancel}
+            onClick={() => {
+              setSearchOpen(false)
+              setQuery('')
+            }}
           >
-            <MoreIcon />
+            {tt('search.cancel')}
           </button>
-          {menuOpen && (
-            <div className={css.menu} role="menu">
-              {active !== undefined && (
-                <>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className={css.menuItem}
-                    onClick={() => { openScope('repo') }}
-                  >
-                    {tt('action.manageScope')}
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className={css.menuItem}
-                    onClick={() => {
-                      setMenuOpen(false)
-                      setExpanded(allOpen ? {} : Object.fromEntries(active.categories.map((category) => [category.id, true])))
-                      setUnassignedOpen(!allOpen)
-                    }}
-                  >
-                    {allOpen ? tt('action.collapseAll') : tt('action.expandAll')}
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className={css.menuItem}
-                    onClick={() => { setMenuOpen(false); setAdding(true) }}
-                  >
-                    {tt('action.newCategory')}
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className={css.menuItem}
-                    disabled={syncing}
-                    title={tt('action.syncHint')}
-                    onClick={() => { setMenuOpen(false); runSync() }}
-                  >
-                    {syncing ? tt('action.syncing') : tt('action.sync')}
-                  </button>
-                </>
-              )}
-              <button
-                type="button"
-                role="menuitem"
-                className={css.menuItem}
-                onClick={() => { setMenuOpen(false); setSettingsOpen(true) }}
-              >
-                {tt('settings.open')}
-              </button>
-            </div>
-          )}
         </div>
-      </header>
-      {active === undefined ? (
-        <div className={css.firstRun} data-dsh-part="first-run">
-          <p className={css.firstRunTitle}>{tt('workspace.emptyTitle')}</p>
-          <p className={css.firstRunBody}>{tt('workspace.emptyBody', { count: map.total })}</p>
-          <div className={css.firstRunActions}>
-            <button
-              type="button"
-              className={css.primaryAction}
-              disabled={classifying || map.total === 0}
-              onClick={() => { setAiOpen((open) => !open) }}
-            >
-              {classifying ? tt('workspace.classifying') : tt('ai.open')}
-            </button>
-            <button type="button" className={css.ghostAction} onClick={createWorkspace}>
-              {tt('workspace.blank')}
-            </button>
-          </div>
-          {aiOpen && renderAiBar(() => { classify(undefined, aiDraft) })}
-          <p className={css.firstRunHint}>{tt('workspace.emptyHint')}</p>
+      )}
+
+      <div className={css.listbar} data-dsh-part="listbar">
+        <span className={css.listbarTitle}>{tt('skill.category')}</span>
+        <span className={css.catTotal}>{active.categories.length}</span>
+        <span className={css.spacer} />
+        <button
+          type="button"
+          className={css.quickCatBtn}
+          data-dsh-part="new-category"
+          title={tt('action.newCategory')}
+          onClick={() => {
+            setAdding(true)
+            setQuickCat('')
+            setQuery('')
+          }}
+        >
+          <PlusIcon />
+          <span>{tt('action.newCategory')}</span>
+        </button>
+        <button
+          type="button"
+          className={css.organizeBtn}
+          title={tt('organize.openTitle')}
+          onClick={openAi}
+        >
+          <SparkIcon />
+          <span>{tt('ai.open')}</span>
+        </button>
+      </div>
+
+      {!copyTipDismissed && map.total > 0 && (
+        <div className={css.copyTip} data-dsh-part="copy-tip">
+          <CopyIcon />
+          <span className={css.ctText}>{tt('copyTip.prefix')} <code>{tt('copyTip.code')}</code></span>
+          <button type="button" className={css.ctClose} aria-label={tt('copyTip.dismiss')} title={tt('copyTip.close')} onClick={dismissCopyTip}>
+            <CloseIcon />
+          </button>
         </div>
-      ) : (
-        <>
-          <div className={css.workspaceTabs} data-dsh-part="workspaces">
-            {map.workspaces.map((workspace) => (
-              <div key={workspace.id} className={css.workspaceTabWrap} data-active={workspace.id === active.id}>
-                {renamingWsId === workspace.id ? (
-                  <input
-                    className={css.workspaceInput}
-                    autoFocus
-                    spellCheck={false}
-                    value={wsDraft}
-                    placeholder={tt('workspace.namePlaceholder')}
-                    onChange={(event) => { setWsDraft(event.target.value) }}
-                    onBlur={commitWorkspaceRename}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') commitWorkspaceRename()
-                      if (event.key === 'Escape') setRenamingWsId(undefined)
-                    }}
-                  />
-                ) : (
-                  <button
-                    type="button"
-                    className={css.workspaceTab}
-                    title={workspace.name}
-                    onClick={() => { selectWorkspace(workspace.id) }}
-                    onDoubleClick={() => { setRenamingWsId(workspace.id); setWsDraft(workspace.name) }}
-                  >
-                    {workspace.name}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className={css.workspaceClose}
-                  title={tt('workspace.remove')}
-                  aria-label={`${tt('workspace.remove')} ${workspace.name}`}
-                  onClick={() => { setPendingDeleteWs(workspace.id) }}
-                >
-                  <CloseIcon />
-                </button>
-              </div>
-            ))}
-            <button
-              type="button"
-              className={css.workspaceAdd}
-              title={tt('workspace.addHint')}
-              aria-label={tt('workspace.add')}
-              onClick={createWorkspace}
-            >
-              <PlusIcon />
+      )}
+
+      <main
+        className={css.content}
+        data-dsh-part="list"
+        onScroll={() => { if (catMenu !== undefined) setCatMenu(undefined) }}
+      >
+        {error !== undefined && <p className={css.fieldError}>{error}</p>}
+        {map.complete !== true && <p className={css.fieldHint}>{tt('list.incomplete')}</p>}
+
+        {adding && (
+          <div className={css.quickCatRow}>
+            <input
+              autoFocus
+              maxLength={40}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={tt('category.namePlaceholder')}
+              value={quickCat}
+              onChange={(event) => { setQuickCat(event.target.value) }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') submitQuickCat()
+                if (event.key === 'Escape') { setQuickCat(''); setAdding(false) }
+              }}
+            />
+            <button type="button" className={css.quickCatSubmit} onClick={submitQuickCat}>{tt('scope.add')}</button>
+            <button type="button" className={css.iconBtnSm} aria-label={tt('action.cancel')} onClick={() => { setQuickCat(''); setAdding(false) }}>
+              <CloseIcon />
             </button>
           </div>
-          {pendingWs !== undefined && (
-            <div className={css.tabConfirm} data-dsh-part="workspace-remove-confirm">
-              <span className={css.confirmText}>{tt('workspace.removeConfirm', { name: pendingWs.name })}</span>
-              <button type="button" className={css.confirmDelete} onClick={() => { removeWorkspace(pendingWs.id) }}>
-                {tt('action.removeConfirm')}
+        )}
+
+        {trimmed !== '' && (
+          <div className={css.flatHead}>
+            <span className={css.flatTitle}>{tt('list.searchTitle')}</span>
+            <span className={css.flatSub}>{tt('list.searchCount', { count: visible.reduce((sum, category) => sum + category.skills.length, 0) + unassignedVisible.length })}</span>
+          </div>
+        )}
+
+        {visible.length === 0 && unassignedVisible.length === 0 && !adding && (
+          <div className={css.empty}>
+            <span className={css.emIcon}><SearchIcon /></span>
+            <span className={css.emTitle}>{trimmed === '' ? tt('list.blankTitle') : tt('list.noneTitle')}</span>
+            <span className={css.emSub}>{trimmed === '' ? tt('list.blankSub') : tt('list.noneSub')}</span>
+          </div>
+        )}
+
+        {active.categories.length === 0 && trimmed === '' && unassignedVisible.length > 0 && !adding && (
+          <div className={css.blankHint} data-dsh-part="blank-workspace">
+            <p>{tt('workspace.blankHint')}</p>
+            <div className={css.blankActions}>
+              <button type="button" className={css.primaryBtn} disabled={classifying} onClick={openAi}>
+                {classifying ? tt('workspace.classifying') : tt('ai.open')}
               </button>
-              <button type="button" className={css.confirmCancel} onClick={() => { setPendingDeleteWs(undefined) }}>
-                {tt('action.cancel')}
+              <button type="button" className={css.ghostBtn} onClick={() => { setAdding(true); setQuickCat('') }}>
+                {tt('action.newCategory')}
               </button>
             </div>
-          )}
-          <div className={css.searchRow} data-dsh-part="command-bar">
-            <div className={css.searchWrap}>
-              <input
-                className={css.searchInput}
-                type="text"
-                value={query}
-                spellCheck={false}
-                placeholder={tt('search.placeholder')}
-                onChange={(event) => { setQuery(event.target.value) }}
-                onKeyDown={(event) => { if (event.key === 'Escape') setQuery('') }}
-              />
-              {query !== '' && (
-                <button type="button" className={css.searchClear} onClick={() => { setQuery('') }}>
-                  {tt('search.clear')}
-                </button>
-              )}
-            </div>
-            <button
-              type="button"
-              className={css.filterButton}
-              data-active={scopeRuleCount > 0}
-              title={tt('action.filter')}
-              aria-label={tt('action.filter')}
-              onClick={() => { openScope('repo') }}
-            >
-              <FilterIcon />
-              {scopeRuleCount > 0 && <span className={css.filterBadge}>{scopeRuleCount}</span>}
-            </button>
           </div>
-          {scopeRuleCount > 0 && (
-            <button
-              type="button"
-              className={css.scopeSummary}
-              title={tt('scope.summaryHint')}
-              onClick={() => { openScope('repo') }}
-            >
-              <span className={css.scopeSummaryText}>
-                {tt('scope.summary', { managed: managedCount, hidden: Math.max(0, map.total - managedCount) })}
-              </span>
-              <span className={css.scopeSummaryArrow} aria-hidden="true">›</span>
-            </button>
-          )}
-          {aiOpen && renderAiBar(() => { classify(active.id, aiDraft) })}
-          {error !== undefined && <p className={css.error}>{error}</p>}
-          {map.complete !== true && <p className={css.hint}>{tt('list.incomplete')}</p>}
-          <div className={css.list} data-dsh-part="list">
-            {adding && (
-              <div className={css.categoryRow}>
-                <span className={css.caret} aria-hidden="true"><CaretIcon open /></span>
-                <input
-                  className={css.nameInput}
-                  autoFocus
-                  spellCheck={false}
-                  placeholder={tt('category.namePlaceholder')}
-                  value={draft}
-                  onChange={(event) => { setDraft(event.target.value) }}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      const name = draft.trim() === '' ? tt('category.newName') : draft.trim()
-                      mutateActive((workspace) => ({
-                        ...workspace,
-                        categories: [
-                          ...workspace.categories,
-                          { id: nextCategoryId(workspace.categories.map((entry) => entry.id)), name, skills: [] },
-                        ],
-                      }))
-                      setDraft('')
-                      setAdding(false)
-                    }
-                    if (event.key === 'Escape') { setDraft(''); setAdding(false) }
-                  }}
-                />
-              </div>
-            )}
-            {visible?.length === 0 && !adding && (
-              active.categories.length === 0 && trimmed === '' && map.total > 0 ? (
-                <div className={css.blankState} data-dsh-part="blank-workspace">
-                  <p className={css.status}>{tt('workspace.blankHint')}</p>
-                  <div className={css.blankActions}>
-                    <button
-                      type="button"
-                      className={css.primaryAction}
-                      disabled={classifying}
-                      onClick={() => { setAiOpen(true) }}
-                    >
-                      {classifying ? tt('workspace.classifying') : tt('ai.open')}
-                    </button>
-                    <button type="button" className={css.ghostAction} onClick={() => { setAdding(true) }}>
-                      {tt('action.newCategory')}
-                    </button>
-                  </div>
-                  <div className={css.scopeGuide} data-dsh-part="scope-guide">
-                    <span className={css.scopeGuideTitle}>{tt('scope.guideTitle')}</span>
-                    <div className={css.scopeGuideActions}>
-                      <button
-                        type="button"
-                        className={css.chipAction}
-                        onClick={() => {
-                          mutateActive((workspace) => {
-                            if (workspace.scope === undefined) return workspace
-                            const { scope: _scope, ...rest } = workspace
-                            return rest
-                          })
-                        }}
-                      >
-                        {tt('scope.guideAll')}
-                      </button>
-                      <button type="button" className={css.chipAction} onClick={() => { openScope('repo') }}>
-                        {tt('scope.guideRepo')}
-                      </button>
-                      <button type="button" className={css.chipAction} onClick={() => { openScope('skill') }}>
-                        {tt('scope.guideManual')}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <p className={css.status}>{trimmed === '' ? tt('list.empty') : tt('list.noMatch')}</p>
-              )
-            )}
-            {visible?.map((category) => (
-              <CategoryRow
-                key={category.id}
-                category={category}
-                depth={0}
-                expanded={expanded[category.id] === true}
-                renaming={renamingId === category.id}
-                confirming={confirmingId === category.id}
-                draft={renamingId === category.id ? draft : category.name}
-                over={overId === category.id}
-                dragging={draggingSkill}
-                describe={describe}
-                summarize={summaryOf}
-                originOf={originOf}
-                categories={active.categories}
-                query={trimmed}
-                onToggle={() => { setExpanded((current) => ({ ...current, [category.id]: current[category.id] !== true })) }}
-                onDraft={setDraft}
-                onStartRename={() => { setRenamingId(category.id); setDraft(category.name) }}
-                onCommitRename={() => {
-                  const name = draft.trim()
-                  if (name !== '' && name !== category.name) {
-                    mutateActive((workspace) => ({
-                      ...workspace,
-                      categories: workspace.categories.map((entry) => entry.id === category.id ? { ...entry, name } : entry),
-                    }))
-                  }
-                  setRenamingId(undefined)
-                }}
-                onAskRemove={() => { setConfirmingId(category.id) }}
-                onCancelRemove={() => { setConfirmingId(undefined) }}
-                onRemove={() => {
-                  mutateActive((workspace) => ({ ...workspace, ...removeCategory(workspace, category.id) }))
-                  setConfirmingId(undefined)
-                  setNotice({ text: tt('notice.removed', { name: category.name }), kind: 'ok' })
-                }}
-                onCopySkill={copySkill}
-                onDragSkill={setDraggingSkill}
-                onPickCategory={pickCategory}
-                dragHandlers={{
-                  onDragStart: (event) => {
-                    dragCategory.current = category.id
-                    event.dataTransfer.setData('text/plain', '')
-                    event.dataTransfer.effectAllowed = 'move'
-                  },
-                  onDragOver: (event) => { event.preventDefault(); setOverId(category.id) },
-                  onDragLeave: () => { setOverId(undefined) },
-                  onDrop: (event) => {
-                    event.preventDefault()
-                    event.stopPropagation()
-                    setOverId(undefined)
-                    setDraggingSkill(undefined)
-                    // One drop target serves both gestures: a skill payload moves
-                    // that skill here, an empty payload reorders the dragged
-                    // category to this position.
-                    const skill = event.dataTransfer.getData('text/plain')
-                    if (skill !== '') {
-                      dragCategory.current = undefined
-                      moveSkillTo(skill, category.id)
-                      return
-                    }
-                    const from = dragCategory.current
-                    dragCategory.current = undefined
-                    if (from !== undefined && from !== category.id) {
-                      mutateActive((workspace) => ({ ...workspace, ...reorderCategories(workspace, from, category.id) }))
-                    }
-                  },
-                  onDragEnd: () => {
-                    dragCategory.current = undefined
-                    setOverId(undefined)
-                    setDraggingSkill(undefined)
-                  },
-                }}
-              />
-            ))}
-          </div>
-          <section className={css.unassigned} data-dsh-part="unassigned">
-            <div
-              className={css.categoryRow}
-              data-unassigned="true"
-              data-over={overId === UNASSIGNED}
-              onDragOver={(event) => { event.preventDefault(); setOverId(UNASSIGNED) }}
-              onDragLeave={() => { setOverId(undefined) }}
+        )}
+
+        {visible.map((category) => {
+          const open = trimmed !== '' ? true : expandedIds.has(category.id)
+          const renaming = renamingId === category.id
+          const confirming = confirmingId === category.id
+          return (
+            <section
+              key={category.id}
+              className={`${css.cat}${!open ? ` ${css.isCollapsed}` : ''}${overId === category.id ? ` ${css.dropTarget}` : ''}`}
+              data-cat={category.id}
+              onDragOver={(event) => {
+                if (draggingSkill === undefined) return
+                event.preventDefault()
+                setOverId(category.id)
+              }}
+              onDragLeave={() => { if (overId === category.id) setOverId(undefined) }}
               onDrop={(event) => {
                 event.preventDefault()
                 setOverId(undefined)
                 setDraggingSkill(undefined)
                 const skill = event.dataTransfer.getData('text/plain')
-                if (skill !== '') moveSkillTo(skill, UNASSIGNED)
+                if (skill !== '') moveSkillTo(skill, category.id)
               }}
             >
-              <button
-                type="button"
-                className={css.caret}
-                aria-expanded={unassignedExpanded}
-                aria-label={tt('list.unassigned')}
-                onClick={() => { setUnassignedOpen((open) => !open) }}
-              >
-                <CaretIcon open={unassignedExpanded} />
-              </button>
-              <button
-                type="button"
-                className={css.categoryName}
-                data-static="true"
-                onClick={() => { setUnassignedOpen((open) => !open) }}
-              >
-                {tt('list.unassigned')}
-              </button>
-              <span className={css.count}>{tt('list.count', { count: unassignedVisible.length })}</span>
-              {active.changes !== undefined && active.changes.added.length > 0 && (
-                <span className={css.newBadge}>{tt('changes.newCount', { count: active.changes.added.length })}</span>
+              <div className={css.catHead}>
+                {renaming
+                  ? (
+                      <>
+                        <input
+                          className={css.catRenameInput}
+                          autoFocus
+                          maxLength={40}
+                          spellCheck={false}
+                          value={draft}
+                          onChange={(event) => { setDraft(event.target.value) }}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter') commitRename(category.id)
+                            if (event.key === 'Escape') { setRenamingId(undefined); setDraft('') }
+                          }}
+                        />
+                        <button type="button" className={css.iconBtnSm} aria-label={tt('action.saveName')} title={tt('action.saveName')} onClick={() => { commitRename(category.id) }}>
+                          <CheckIcon />
+                        </button>
+                        <button type="button" className={css.iconBtnSm} aria-label={tt('action.cancel')} title={tt('action.cancel')} onClick={() => { setRenamingId(undefined); setDraft('') }}>
+                          <CloseIcon />
+                        </button>
+                      </>
+                    )
+                  : confirming
+                    ? (
+                        <div className={css.catConfirm}>
+                          <span className={css.catConfirmText}>{tt('category.deleteConfirm', { name: category.name })}</span>
+                          <button
+                            type="button"
+                            className={css.dangerGhost}
+                            onClick={() => {
+                              mutateActive((workspace) => ({ ...workspace, ...removeCategory(workspace, category.id) }))
+                              setConfirmingId(undefined)
+                              setNotice({ text: tt('notice.removed', { name: category.name }), kind: 'ok' })
+                            }}
+                          >
+                            {tt('action.removeConfirm')}
+                          </button>
+                          <button type="button" className={css.ghostBtn} onClick={() => { setConfirmingId(undefined) }}>
+                            {tt('action.cancel')}
+                          </button>
+                        </div>
+                      )
+                    : (
+                        <>
+                          <button
+                            type="button"
+                            className={css.catToggle}
+                            data-toggle-cat={category.id}
+                            aria-expanded={open}
+                            onClick={() => { setOneExpanded(category.id, !open) }}
+                          >
+                            <ChevIcon open={open} />
+                            <span>{category.name}</span>
+                            <span className={css.catCount}>{category.skills.length}</span>
+                          </button>
+                          <div className={css.catActions}>
+                            <button
+                              type="button"
+                              className={css.iconBtnSm}
+                              data-rename-cat={category.id}
+                              aria-label={`${tt('action.rename')} ${category.name}`}
+                              title={tt('action.rename')}
+                              onClick={() => {
+                                setRenamingId(category.id)
+                                setDraft(category.name)
+                                setConfirmingId(undefined)
+                              }}
+                            >
+                              <EditIcon />
+                            </button>
+                            <button
+                              type="button"
+                              className={css.iconBtnSm}
+                              data-delete-cat={category.id}
+                              aria-label={`${tt('action.removeHint')} ${category.name}`}
+                              title={tt('action.removeHint')}
+                              onClick={() => { setConfirmingId(category.id) }}
+                            >
+                              <CloseIcon />
+                            </button>
+                          </div>
+                        </>
+                      )}
+              </div>
+              {open && (
+                <div className={css.skills}>
+                  {category.skills.map((name) => (
+                    <SkillRow
+                      key={name}
+                      name={name}
+                      summary={summaryOf(name) ?? ''}
+                      description={describe(name) ?? ''}
+                      categoryLabel={category.name}
+                      isNew={newSkills.has(name)}
+                      catMenuOpen={catMenu === name}
+                      dragging={draggingSkill === name}
+                      onCopy={copySkill}
+                      onOpenCat={(skill) => { setCatMenu((current) => (current === skill ? undefined : skill)) }}
+                      onOpenDetail={openDetail}
+                      onDragStartSkill={setDraggingSkill}
+                      onDragEndSkill={() => { setDraggingSkill(undefined); setOverId(undefined) }}
+                    />
+                  ))}
+                </div>
               )}
+            </section>
+          )
+        })}
+
+        {unassignedVisible.length > 0 && (
+          <section
+            id="unassignedSection"
+            className={`${css.cat} ${css.unassignedGroup}${overId === UNASSIGNED ? ` ${css.dropTarget}` : ''}`}
+            data-cat={UNASSIGNED}
+            data-dsh-part="unassigned"
+            onDragOver={(event) => {
+              if (draggingSkill === undefined) return
+              event.preventDefault()
+              setOverId(UNASSIGNED)
+            }}
+            onDragLeave={() => { if (overId === UNASSIGNED) setOverId(undefined) }}
+            onDrop={(event) => {
+              event.preventDefault()
+              setOverId(undefined)
+              setDraggingSkill(undefined)
+              const skill = event.dataTransfer.getData('text/plain')
+              if (skill !== '') moveSkillTo(skill, UNASSIGNED)
+            }}
+          >
+            <div className={css.catHead}>
+              <button
+                type="button"
+                className={css.catToggle}
+                data-toggle-cat={UNASSIGNED}
+                aria-expanded={unassignedExpanded}
+                onClick={() => { setOneExpanded(UNASSIGNED, !unassignedExpanded) }}
+              >
+                <ChevIcon open={unassignedExpanded} />
+                <span>{tt('list.unassigned')}</span>
+                <span className={css.catCount}>{unassignedVisible.length}</span>
+                {unassignedVisible.filter((name) => newSkills.has(name)).length > 0 && (
+                  <span className={css.newDot}>{tt('changes.newCount', { count: unassignedVisible.filter((name) => newSkills.has(name)).length })}</span>
+                )}
+              </button>
             </div>
-            {unassignedExpanded && (
-              <div className={css.unassignedBody}>
-                {unassignedVisible.map((skill) => (
+            {(trimmed !== '' ? true : unassignedExpanded) && (
+              <div className={css.skills}>
+                {unassignedVisible.map((name) => (
                   <SkillRow
-                    key={skill}
-                    skill={skill}
-                    description={describe(skill)}
-                    summary={summaryOf(skill)}
-                    origin={originOf(skill)}
-                    categoryId={UNASSIGNED}
-                    categories={active.categories}
-                    dragging={draggingSkill === skill}
-                    reveal={trimmed !== ''}
-                    isNew={newSkills.has(skill)}
+                    key={name}
+                    name={name}
+                    summary={summaryOf(name) ?? ''}
+                    description={describe(name) ?? ''}
+                    categoryLabel={tt('list.unassigned')}
+                    isNew={newSkills.has(name)}
+                    catMenuOpen={catMenu === name}
+                    dragging={draggingSkill === name}
                     onCopy={copySkill}
-                    onDragSkill={setDraggingSkill}
-                    onPickCategory={pickCategory}
+                    onOpenCat={(skill) => { setCatMenu((current) => (current === skill ? undefined : skill)) }}
+                    onOpenDetail={openDetail}
+                    onDragStartSkill={setDraggingSkill}
+                    onDragEndSkill={() => { setDraggingSkill(undefined); setOverId(undefined) }}
                   />
                 ))}
-                {unassignedVisible.length === 0 && trimmed !== '' && (
-                  <p className={css.hint}>{tt('list.noMatch')}</p>
-                )}
               </div>
             )}
           </section>
-          {renderChangesBar()}
-        </>
+        )}
+      </main>
+
+      {showChanges && (
+        <div className={css.changeBar} data-dsh-part="changes" data-open={changesOpen}>
+          <div className={css.changeMain}>
+            <span className={css.changeDot} />
+            <span className={css.changeText}>{changeParts.join(' · ')}</span>
+            <button type="button" className={css.changeLink} onClick={() => { setChangesOpen((open) => !open) }}>
+              {changesOpen ? tt('changes.collapse') : tt('changes.expand')}
+            </button>
+            <button type="button" className={`${css.changeLink} ${css.changePrimary}`} onClick={() => { acknowledgeChanges(false) }}>
+              {tt('changes.ack')}
+            </button>
+          </div>
+          {changesOpen && (
+            <div className={css.changeDetail}>
+              {active.changes !== undefined && active.changes.added.length > 0 && (
+                <div>{tt('changes.addedList')}：{active.changes.added.join('、')}</div>
+              )}
+              {active.changes !== undefined && active.changes.removed.length > 0 && (
+                <div>{tt('changes.removedList')}：{active.changes.removed.join('、')}</div>
+              )}
+              {organize !== undefined && (
+                <div>
+                  {tt('changes.organizeDetails', {
+                    created: organize.created,
+                    renamed: organize.renamed,
+                    deleted: organize.deleted,
+                    reordered: organize.reordered,
+                    moved: organize.moved,
+                    unassigned: organize.unassigned,
+                    skipped: organize.skipped,
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       )}
-      <footer className={css.foot} data-dsh-part="footer">
-        <span>{tt('footer.total', { total })}</span>
-        {pendingCopy > 0 && active !== undefined && (
+
+      <footer className={css.foot}>
+        <span>{footerSummary}</span>
+        <span className={css.spacer} />
+        <span className={css.sync} data-state={saveState}>
+          <i className={css.syncDot} />
+          {saveState === 'saving' ? tt('footer.saving') : saveState === 'error' ? tt('footer.saveFailed') : tt('footer.saved')}
+        </span>
+      </footer>
+
+      {switchOpen && (
+        <div className={css.popover} ref={switchPopRef} data-popover="switch" role="menu" aria-label={tt('workspace.switchTitle')}>
+          <div className={css.popLabel}>{tt('workspace.switchTitle')}</div>
+          {map.workspaces.map((workspace) => {
+            const current = workspace.id === active.id
+            return (
+              <div className={css.wsRow} key={workspace.id}>
+                <button
+                  type="button"
+                  className={`${css.popItem} ${css.wsMain}`}
+                  data-ws={workspace.id}
+                  role="menuitem"
+                  aria-current={current ? 'true' : undefined}
+                  onClick={() => { selectWorkspace(workspace.id) }}
+                >
+                  <span className={css.wsLabel}>{workspace.name}</span>
+                  {current
+                    ? <span className={css.popCheck}><CheckIcon /></span>
+                    : <span className={css.popMeta}>{managedOf(workspace)}</span>}
+                </button>
+                <button
+                  type="button"
+                  className={css.wsEdit}
+                  data-rename-ws={workspace.id}
+                  aria-label={tt('workspace.renameLabel', { name: workspace.name })}
+                  title={tt('action.rename')}
+                  onClick={() => { openWsModal('rename', workspace) }}
+                >
+                  <EditIcon />
+                </button>
+              </div>
+            )
+          })}
+          <div className={css.popSep} />
+          <button type="button" className={css.popItem} data-dsh-part="new-panel" onClick={() => { openWsModal('new') }}>
+            <PlusIcon />
+            {tt('workspace.add')}
+          </button>
+          {languages.length > 0 && (
+            <>
+              <div className={css.popSep} />
+              <label className={css.langRow}>
+                <span>{tt('desc.language')}</span>
+                <select
+                  className={css.langSelect}
+                  aria-label={tt('desc.language')}
+                  value={language}
+                  onChange={(event) => { chooseLanguage(event.target.value) }}
+                >
+                  <option value={SOURCE_LANGUAGE}>{tt('desc.source')}</option>
+                  {languages.map((tag) => (
+                    <option key={tag} value={tag}>{languageLabel(tag)}</option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}
+        </div>
+      )}
+
+      {menuOpen && (
+        <div className={`${css.popover} ${css.popoverRight}`} ref={menuPopRef} data-popover="menu" role="menu" aria-label={tt('action.more')}>
           <button
             type="button"
-            className={css.footAction}
-            title={tt('copy.pendingHint')}
+            className={css.popItem}
+            data-menu="expand"
+            onClick={() => {
+              setAllExpanded([UNASSIGNED, ...active.categories.map((category) => category.id)])
+              setMenuOpen(false)
+            }}
+          >
+            {tt('action.expandAll')}
+          </button>
+          <button
+            type="button"
+            className={css.popItem}
+            data-menu="collapse"
+            onClick={() => {
+              setAllExpanded([])
+              setMenuOpen(false)
+            }}
+          >
+            {tt('action.collapseAll')}
+          </button>
+          <div className={css.popSep} />
+          <button
+            type="button"
+            className={css.popItem}
+            data-menu="sync"
             disabled={syncing}
             onClick={runSync}
           >
-            {tt('copy.pending', { count: pendingCopy })}
+            {syncing ? tt('action.syncing') : tt('action.sync')}
           </button>
-        )}
-        {notice !== undefined && <span className={css.notice} data-kind={notice.kind}>{notice.text}</span>}
-      </footer>
+          <div className={css.popSep} />
+          <button
+            type="button"
+            className={`${css.popItem} ${css.popDanger}`}
+            data-menu="deletePanel"
+            onClick={() => {
+              setMenuOpen(false)
+              if (map.workspaces.length <= 1) {
+                setNotice({ text: tt('workspace.keepOne'), kind: 'error' })
+                return
+              }
+              setPendingDeleteWs(active.id)
+            }}
+          >
+            {tt('menu.deletePanel')}
+          </button>
+        </div>
+      )}
+
+      {catMenu !== undefined && (
+        <div
+          className={`${css.popover} ${css.catPop}`}
+          ref={catPopRef}
+          data-popover="cat"
+          role="menu"
+          aria-label={tt('skill.moveTo', { category: '' })}
+          style={{ left: catPos.left, top: catPos.top }}
+        >
+          <div className={css.popLabel}>{tt('skill.moveMenu')}</div>
+          <div className={css.catMenuList}>
+            {active.categories.map((category) => {
+              const checked = category.skills.includes(catMenu)
+              return (
+                <button
+                  key={category.id}
+                  type="button"
+                  className={`${css.popItem} ${css.catPickItem}`}
+                  role="menuitemradio"
+                  aria-checked={checked}
+                  data-pick-cat={category.id}
+                  onClick={() => { pickCategory(catMenu, category.id) }}
+                >
+                  <span className={css.cpName}>{category.name}</span>
+                  {checked && <span className={css.popCheck}><CheckIcon /></span>}
+                </button>
+              )
+            })}
+            {active.categories.length > 0 && <div className={css.popSep} />}
+            {(() => {
+              const checked = active.unassigned.includes(catMenu)
+              return (
+                <button
+                  type="button"
+                  className={`${css.popItem} ${css.catPickItem}`}
+                  role="menuitemradio"
+                  aria-checked={checked}
+                  data-pick-cat=""
+                  onClick={() => { pickCategory(catMenu, UNASSIGNED) }}
+                >
+                  <span className={css.cpName}>{tt('list.unassigned')}</span>
+                  {checked && <span className={css.popCheck}><CheckIcon /></span>}
+                </button>
+              )
+            })()}
+          </div>
+        </div>
+      )}
+
+      {scopeOpen && (
+        <ScopeView
+          workspace={active}
+          map={map}
+          onSave={saveScope}
+          onClose={closeScope}
+        />
+      )}
+
+      {aiOpen && (
+        <div className={css.backdrop} data-dsh-view="organize" onClick={(event) => { if (event.target === event.currentTarget && !classifying) setAiOpen(false) }}>
+          <section className={css.sheet} role="dialog" aria-modal="true" aria-label={tt('organize.title')}>
+            <header className={css.sheetHead}>
+              <button type="button" className={css.iconBtn} aria-label={tt('scope.back')} title={tt('scope.back')} onClick={() => { if (!classifying) setAiOpen(false) }}>
+                <BackIcon />
+              </button>
+              <span className={css.sheetTitle}>{tt('organize.title')}</span>
+              <span className={css.spacer} />
+              <button type="button" className={css.secondaryBtn} disabled={classifying} onClick={() => { setAiOpen(false) }}>
+                {tt('action.cancel')}
+              </button>
+            </header>
+            <div className={css.organizeBody}>
+              <div className={css.organizeHero}>
+                <div className={css.ohTitle}>{tt('organize.heroTitle')}</div>
+                <div className={css.ohSub}>{tt('organize.sub')}</div>
+                <div className={css.ohScope}><i />{tt('organize.scope', { name: active.name, count: managedCount })}</div>
+              </div>
+              <div className={css.promptBox}>
+                <textarea
+                  value={aiDraft}
+                  placeholder={tt('ai.placeholder')}
+                  onChange={(event) => { setAiDraft(event.target.value) }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !classifying) classify(active.id, aiDraft)
+                  }}
+                />
+                <div className={css.pbFoot}>
+                  <span className={css.pbHint}>{active.categories.length === 0 ? tt('organize.hintBlank') : tt('organize.hintExisting')}</span>
+                  <button
+                    type="button"
+                    className={css.primaryBtn}
+                    disabled={classifying}
+                    onClick={() => { classify(active.id, aiDraft) }}
+                  >
+                    {classifying ? tt('organize.running') : tt('organize.run')}
+                  </button>
+                </div>
+              </div>
+              <div className={css.suggestions}>
+                {(['organize.s1', 'organize.s2', 'organize.s3'] as SkillMapKey[]).map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className={css.suggestion}
+                    onClick={() => { setAiDraft(tt(key)) }}
+                  >
+                    {tt(key)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {detailData !== undefined && (
+        <div
+          className={css.backdrop}
+          data-dsh-view="detail"
+          onClick={(event) => { if (event.target === event.currentTarget) setDetailSkill(undefined) }}
+        >
+          <section className={css.sheet} role="dialog" aria-modal="true" aria-label={tt('detail.tabs')}>
+            <header className={`${css.sheetHead} ${css.detailHead}`}>
+              <button type="button" className={css.iconBtn} aria-label={tt('scope.back')} title={tt('scope.back')} onClick={() => { setDetailSkill(undefined) }}>
+                <BackIcon />
+              </button>
+              <span className={css.detailTitle} title={detailData.name}>{detailData.name}</span>
+              <div className={css.detailTabs} role="tablist" aria-label={tt('detail.tabs')}>
+                <button
+                  type="button"
+                  className={css.detailTab}
+                  role="tab"
+                  aria-selected={detailTab === 'overview'}
+                  onClick={() => { setDetailTab('overview') }}
+                >
+                  {tt('detail.overview')}
+                </button>
+                <button
+                  type="button"
+                  className={css.detailTab}
+                  role="tab"
+                  aria-selected={detailTab === 'source'}
+                  title={tt('detail.sourceHint')}
+                  onClick={() => { setDetailTab('source') }}
+                >
+                  {tt('detail.source')}
+                </button>
+              </div>
+            </header>
+            <div className={`${css.sheetBody} ${css.detailBody}`}>
+              {detailTab === 'overview'
+                ? (
+                    <div className={css.overview}>
+                      {(detailData.summary !== '' || detailData.detail !== '') && (
+                        <p className={css.sdLead}>{detailData.summary !== '' ? detailData.summary : detailData.detail}</p>
+                      )}
+                      {(detailData.origin !== undefined || detailData.category !== undefined) && (
+                        <div className={css.sdMeta}>
+                          {detailData.origin !== undefined && (
+                            <span className={css.sdRepo}><RepoIcon />{detailData.origin}</span>
+                          )}
+                          <span>
+                            <TagIcon />
+                            {detailData.category === undefined
+                              ? tt('list.unassigned')
+                              : tt('detail.category', { name: detailData.category })}
+                          </span>
+                        </div>
+                      )}
+                      {detailData.detail !== '' && detailData.detail !== detailData.summary && (
+                        <>
+                          <div className={css.sdRule} />
+                          <p className={css.sdDetail}>{detailData.detail}</p>
+                        </>
+                      )}
+                      {detailData.summary === '' && detailData.detail === '' && (
+                        <p className={css.sdEmpty}>{tt('detail.noDescription')}</p>
+                      )}
+                    </div>
+                  )
+                : (
+                    <>
+                      <div className={css.sourceMeta}>
+                        <span className={css.sourceFile}>SKILL.md</span>
+                        {source !== undefined && source !== null && source !== '' && (
+                          <span className={css.sourceLines}>{tt('detail.lines', { count: source.replace(/\n$/, '').split('\n').length })}</span>
+                        )}
+                      </div>
+                      {sourceLoading && source === undefined
+                        ? <div className={css.sourceEmpty}>{tt('detail.sourceLoading')}</div>
+                        : source !== undefined && source !== null && source !== ''
+                          ? <pre className={css.mdSource}><code>{source}</code></pre>
+                          : <div className={css.sourceEmpty}>{tt('detail.sourceEmpty')}</div>}
+                    </>
+                  )}
+            </div>
+            <footer className={`${css.sheetFoot} ${css.detailFoot}`}>
+              <button type="button" className={css.primaryBtn} onClick={() => { copySkill(detailData.name) }}>
+                {tt('detail.copy', { invocation: invocationOf(detailData.name) })}
+              </button>
+            </footer>
+          </section>
+        </div>
+      )}
+
+      {wsModal !== undefined && (
+        <div className={css.modalBackdrop} role="dialog" aria-modal="true" aria-labelledby="wsModalTitle">
+          <div className={css.modal}>
+            <div className={css.modalTitle} id="wsModalTitle">
+              {wsModal.mode === 'rename' ? tt('workspace.renameTitle') : tt('workspace.newTitle')}
+            </div>
+            <div className={css.modalSub}>
+              {wsModal.mode === 'rename' ? tt('workspace.renameSub') : tt('workspace.newSub')}
+            </div>
+            <input
+              className={css.modalInput}
+              type="text"
+              maxLength={40}
+              autoFocus
+              spellCheck={false}
+              value={wsModal.value}
+              placeholder={wsModal.mode === 'rename' ? tt('workspace.namePlaceholder') : tt('workspace.newPlaceholder')}
+              onChange={(event) => { setWsModal({ ...wsModal, value: event.target.value }) }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') confirmWsModal()
+              }}
+            />
+            <div className={css.modalActions}>
+              <button type="button" className={css.secondaryBtn} onClick={() => { setWsModal(undefined) }}>{tt('action.cancel')}</button>
+              <button type="button" className={css.primaryBtn} disabled={wsModal.value.trim() === ''} onClick={confirmWsModal}>
+                {wsModal.mode === 'rename' ? tt('workspace.renameConfirm') : tt('workspace.newConfirm')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pendingDeleteWs !== undefined && (
+        <div className={css.modalBackdrop} role="dialog" aria-modal="true" aria-labelledby="deleteWsTitle">
+          <div className={css.modal}>
+            <div className={css.modalTitle} id="deleteWsTitle">{tt('workspace.deleteTitle')}</div>
+            <div className={css.modalSub}>{tt('workspace.deleteSub')}</div>
+            <div className={css.modalActions}>
+              <button type="button" className={css.secondaryBtn} onClick={() => { setPendingDeleteWs(undefined) }}>{tt('action.cancel')}</button>
+              <button type="button" className={css.dangerBtn} onClick={() => { removeWorkspace(pendingDeleteWs) }}>
+                {tt('workspace.deleteConfirm')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className={css.toast} data-show={notice !== undefined} role="status">{notice?.text ?? ''}</div>
     </div>
   )
 }

@@ -316,15 +316,24 @@ function clientConfig(id: string, entry: string, extraPlugins: readonly NonNulla
         // id lets the first tag suppress the others while each package's class
         // map carries a path-derived hash — leaving every later copy's classes
         // with no stylesheet at all.
+        // Re-evaluation after a rebuild (HMR / plugin reload in a live renderer)
+        // can meet the previous build's tag with the same id. Skipping it leaves
+        // the old class hashes beside the new class map, so the panel renders
+        // unstyled until a full page reload; refresh the existing tag's CSS.
         return [
           `const css = ${JSON.stringify(code.toString())};`,
           `const tagId = ${JSON.stringify(`${id}/${fileId}`)};`,
-          'if (typeof document !== \'undefined\' && document.querySelector(\'style[data-plugin-css=\' + JSON.stringify(tagId) + \']\') === null) {',
-          '  const tag = document.createElement(\'style\');',
-          `  tag.dataset.plugin = ${JSON.stringify(id)};`,
-          '  tag.dataset.pluginCss = tagId;',
-          '  tag.textContent = css;',
-          '  document.head.appendChild(tag);',
+          'if (typeof document !== \'undefined\') {',
+          '  const existing = document.querySelector(\'style[data-plugin-css=\' + JSON.stringify(tagId) + \']\');',
+          '  if (existing === null) {',
+          '    const tag = document.createElement(\'style\');',
+          `    tag.dataset.plugin = ${JSON.stringify(id)};`,
+          '    tag.dataset.pluginCss = tagId;',
+          '    tag.textContent = css;',
+          '    document.head.appendChild(tag);',
+          '  } else if (existing.textContent !== css) {',
+          '    existing.textContent = css;',
+          '  }',
           '}',
           `export default ${JSON.stringify(classMap)};`,
         ].join('\n')

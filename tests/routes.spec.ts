@@ -100,7 +100,24 @@ describe('skill-map routes', () => {
   it('registers the documented paths', async () => {
     const { routes } = await fixture()
     expect(routes.map((route) => route.path).sort())
-      .toEqual([ROUTES.list, ROUTES.save, ROUTES.health, ROUTES.sync, ROUTES.auto].sort())
+      .toEqual([ROUTES.list, ROUTES.save, ROUTES.health, ROUTES.sync, ROUTES.auto, ROUTES.source].sort())
+  })
+
+  it('serves one skill SKILL.md on demand and validates the name', async () => {
+    const { routes, project } = await fixture()
+    const { res, captured } = fakeResponse()
+    await call(routes, ROUTES.source, fakeRequest({ method: 'GET', url: `${ROUTES.source}?name=alpha&cwd=${encodeURIComponent(project)}` }), res)
+    expect(captured.status).toBe(200)
+    expect(captured.body).toMatchObject({ ok: true })
+    expect(String((captured.body as { source: string }).source)).toContain('# alpha')
+
+    const missing = fakeResponse()
+    await call(routes, ROUTES.source, fakeRequest({ method: 'GET', url: ROUTES.source }), missing.res)
+    expect(missing.captured.status).toBe(400)
+
+    const unknown = fakeResponse()
+    await call(routes, ROUTES.source, fakeRequest({ method: 'GET', url: `${ROUTES.source}?name=nope&cwd=${encodeURIComponent(project)}` }), unknown.res)
+    expect(unknown.captured.status).toBe(404)
   })
 
   it('refuses a non-loopback client before reading any file', async () => {
