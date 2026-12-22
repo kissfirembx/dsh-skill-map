@@ -1,159 +1,159 @@
 # dsh-skill-map
 
-English | [中文](README.zh.md)
+中文 | [English](README.en.md)
 
-**Sort all your skills into groups, so you can find the one you need fast.**
+**把装好的 skill 分好类，一眼找到要用的那个。**
 
-When you install a lot of skills in DSH, their names no longer tell you what they do. This plugin adds one page called "Skill Map" to the right sidebar. It shows every skill in one place and lets you group them your own way: often-used ones together, writing ones together, planning ones together.
+DSH 里的 skill 变多以后，光看名字常常想不起它是做什么的。这个插件给 DSH 的右边栏加一页「技能地图」：把全部 skill 摆出来，按你自己的习惯分组。常用的放一起，写东西的放一起，做计划的放一起。
 
-Your groups are saved on your own computer, so upgrading the plugin will not wipe them.
+分好的结果存在你自己的电脑里，升级插件不会丢。
 
-![Skill Map demo](https://raw.githubusercontent.com/kissfirembx/dsh-skill-map/main/assets/demo-en.gif)
+![技能地图演示](https://raw.githubusercontent.com/kissfirembx/dsh-skill-map/main/assets/demo.gif)
 
-## What it can do
+## 它有什么用
 
-- **Make your own groups**: create, rename and drag groups. You can also drag a skill into another group.
-- **Click to copy**: click a skill card to copy `/skill-name`. Hover over a card to see two small buttons: one changes its group, the other opens details.
-- **Find things fast**: click the magnifier or press Ctrl/Cmd+K to search. Click the funnel to choose which skills this panel manages.
-- **Ask AI to tidy up**: tell "AI Organize" how you want things grouped. It only changes skills inside the current panel and leaves everything you did not mention alone.
-- **Remember what was open**: groups start collapsed. When you expand or collapse groups, that state is remembered after switching sessions or reopening the panel.
-- **See details**: each card shows a one-line explanation. Click the document icon to read the full description and the raw `SKILL.md`.
-- **Work in your language**: the panel and skill explanations follow the DSH language, and you can choose another language inside the panel.
+- **自己分类**：新建、改名、拖动分类；skill 也能拖到别的分类。
+- **点一下复制**：点 skill 卡片就复制 `/skill-name`。鼠标停上去会出现两个小按钮，可以换分类，也可以看详情。
+- **找得快**：点放大镜或按 Ctrl/Cmd+K 搜索；点漏斗设置这个面板管理哪些 skill。
+- **AI 帮忙整理**：在「AI 整理」里说一句你想怎么分。它只改你当前面板里的 skill，没提到的不会乱动。
+- **状态记得住**：分类默认全部折叠；你展开或折叠过哪些分组，切到别的会话再回来也会保持原样。
+- **看详情**：卡片下面有一句大白话说明；点文档图标能看完整说明和 `SKILL.md` 原文。
+- **用你自己的语言**：面板和 skill 说明默认跟着 DSH 的语言走，也可以在面板里换成别的语言。
 
-## Languages
+## 支持哪些语言
 
-The panel works in many languages, not just Chinese and English. It comes with Chinese, English, Japanese, Spanish, French, German, Russian and Portuguese. By default it follows the language of DSH. You can also pick a different language at the bottom of the panel switcher.
+这个面板支持很多种语言，不只是中文和英文。它自带中文、English、日本語、Español、Français、Deutsch、Русский 和 Português 八种语言。默认跟着 DSH 的语言走；也可以点右上角「⋯ 更多」，再点「语言」自己选一种。
 
-The same language setting is used for the one-line and full descriptions of skills. If a skill has no description in the chosen language yet, the panel still shows its original text and offers a "Let AI fill in" button. It only asks AI when you click that button.
+面板文字和 skill 的一句话说明、详细说明都用同一个语言设置。如果某个 skill 还没有当前语言的说明，面板会先显示原文，并给出一个「让 AI 补写」按钮；你不点，它就不会去叫 AI。
 
-Your own group names and panel names stay as you wrote them. Only the starter groups and new text made by AI follow the chosen language. If DSH uses a language outside the eight above, the panel buttons fall back to English, and AI-written descriptions still follow that DSH language.
+你自己写的分类名和面板名不会被翻译。只有默认的分类、默认的面板名，以及 AI 新建或改名的内容会跟着语言走。如果 DSH 用的是上面八种以外的语言，面板按钮会先用英文显示，AI 写的 skill 说明仍然跟着那个语言走。
 
-## Install
+## 怎么安装
 
-Install DSH first, version 0.3.0-rc.2 or newer.
+先装好 DSH，版本要 0.3.0-rc.2 或更新。
 
-### Option 1: Install inside DSH (recommended)
+### 方法一：在 DSH 里安装（推荐）
 
-No terminal needed. Just click a few times:
+不用打开终端，点几下就行：
 
-1. Open DSH.
-2. Click "Plugins" on the left.
-3. Click "Add plugin" in the top-right corner.
-4. Type the package name `@kissfire/dsh-skill-map` into the box. Leave the install source as it is.
-5. Click "Install". After it finishes, go back to the plugin list and make sure its switch is on. If DSH asks you to restart, restart it.
+1. 打开 DSH。
+2. 在左边点「插件」。
+3. 点右上角的「添加插件」。
+4. 在输入框里填上包名 `@kissfire/dsh-skill-map`，安装源那项不用改。
+5. 点「安装」。装好后回到插件列表，确认这个插件的开关是开着的。如果 DSH 提示要重启，就重启一下。
 
-Then look at the DSH right sidebar: there is a new "Skill Map" tab. Open it and you are ready.
+然后看 DSH 的右边栏，会多出一个「技能地图」页签。点开就能用了。
 
-You can check the [plugin page on npm](https://www.npmjs.com/package/@kissfire/dsh-skill-map) to see the latest version.
+想看看它最新是什么版本，可以打开 [npm 上的插件页面](https://www.npmjs.com/package/@kissfire/dsh-skill-map)。
 
-### Option 2: Install with a terminal (for `dsh web`)
+### 方法二：用终端安装（给 `dsh web` 用户）
 
-If you use `dsh web`, you can also open a terminal, paste this line, and press Enter:
+如果你是开 `dsh web` 用的，也可以打开终端，粘贴这一行并回车：
 
 ```sh
 dsh plugin --profile web add @kissfire/dsh-skill-map
 ```
 
-When it finishes, restart `dsh web`. The right sidebar will then have a "Skill Map" tab.
+等它跑完，再重启 `dsh web`。右边栏里就会出现「技能地图」。
 
-### Option 3: Install the ready-made file from GitHub
+### 方法三：安装 GitHub 上打包好的文件
 
-If the first two options do not work (for example, npm cannot be reached, or you want one fixed version), you can download the ready-built file from GitHub. This link never changes and always points at the newest release:
+如果前面两种都装不上（比如连不上 npm，或者想装某一个固定版本），可以直接下载 GitHub 上打包好的文件。下面这个地址永远指向最新版：
 
 ```sh
 dsh plugin --profile web add https://github.com/kissfirembx/dsh-skill-map/releases/latest/download/kissfire-dsh-skill-map.tgz
 ```
 
-After it finishes, restart `dsh web` the same way.
+装好以后，同样重启 `dsh web`。
 
-### Check that it worked
+### 装好以后怎么确认
 
-1. Look for "Skill Map" in the DSH right sidebar.
-2. Open it. If you can see your skills and groups, it is ready. If there are no groups yet, make one yourself or click "AI Organize" to let AI sort them.
+1. 看 DSH 的右边栏有没有「技能地图」。
+2. 点开能看到 skill 和分类，就装好了。还没分类的话，可以先自己建，或者点「AI 整理」让它帮你分。
 
-If the tab does not show up, first make sure your DSH version is new enough, then fully close DSH and open it again.
+如果没看到，先确认 DSH 版本够新，再把 DSH 完全关掉，重新打开一次。
 
-## Screenshots
+## 看看界面
 
-![Skill Map panel](https://raw.githubusercontent.com/kissfirembx/dsh-skill-map/main/assets/skill-map-panel-en.png)
+![技能地图主面板](https://raw.githubusercontent.com/kissfirembx/dsh-skill-map/main/assets/skill-map-panel.png)
 
-![Skill details](https://raw.githubusercontent.com/kissfirembx/dsh-skill-map/main/assets/skill-map-detail-en.png)
+![技能详情](https://raw.githubusercontent.com/kissfirembx/dsh-skill-map/main/assets/skill-map-detail.png)
 
-[Play the full demo video (MP4)](https://github.com/kissfirembx/dsh-skill-map/blob/main/assets/demo-en.mp4)
+[播放完整演示视频（MP4）](https://github.com/kissfirembx/dsh-skill-map/blob/main/assets/demo.mp4)
 
-> All skills shown in the images and video are fake demo data. No real user information is included.
+> 图片和视频里的 skill 都是演示用的虚构数据，不包含任何真实用户信息。
 
-## Where data lives
+## 数据放在哪里
 
-- Groups and panel settings live in `$DSH_HOME/skill-map/map.json`.
-- Short descriptions and one-line summaries live in `$DSH_HOME/skill-map/summaries.json`. AI-written descriptions for each language live next to it in `summaries.auto.<lang>.json`.
-- The plugin never changes your skill files; it only reads them.
+- 分类和面板设置放在 `$DSH_HOME/skill-map/map.json`。
+- 简介和一句话说明放在 `$DSH_HOME/skill-map/summaries.json`；AI 为各语言写的说明放在旁边的 `summaries.auto.<lang>.json`。
+- 插件不会修改你的 skill 文件，只会读取它们。
 
-## For engineers
+## 给工程师看
 
-Config, routes, security rules and development commands are folded below.
+面向维护者的配置、接口、安全规则和开发命令都折叠在下面。
 
 <details>
-<summary>Where it shows up and data files</summary>
+<summary>显示位置与数据文件</summary>
 
-- With `dsh-better-sidebar` installed it is a tab in that sidebar; without it, it is a tab in the official right sidebar (`@deepseek-ai/dsh-client-ui-sidebar-right`) and opens once on first load.
-- When neither right sidebar is running, it falls back to a central panel and adds an icon in the sidebar panel list, so there is always an entry point.
-- Groups, scope rules and notice read state live in `$DSH_HOME/skill-map/map.json` (workspace document v4). A missing or broken file falls back to the blank "no workspace yet" state instead of writing a classification you never confirmed.
-- One language setting drives both the UI and skill copy: `auto` follows `ctx.locale`, and a manual pick is stored in localStorage `dsh-skill-map:language` (the old `dsh-skill-map:description-language` key migrates to it). UI dictionaries cover `zh`, `en`, `ja`, `es`, `fr`, `de`, `ru`, `pt`; any other DSH language falls back to English for UI text.
-- AI copy is read from and written to `$DSH_HOME/skill-map/summaries.auto.<lang>.json`; the legacy `summaries.auto.json` is treated as Chinese, and legacy `descriptions.<lang>.json` only acts as a detail fallback. A missing current-language row shows the `data-dsh-part="copy-missing"` bar and waits for the user to run sync; it does not call the model automatically.
-- User category names and workspace names are never translated. Seed categories, default workspace names, and AI-created or AI-renamed groups follow the active language. `sync` and `workspaces/auto` accept a BCP 47 `language` field (default `zh`; malformed values return 400).
+- 装了 `dsh-better-sidebar` 时，它是那个侧栏里的一个页签；没装时，是官方右侧栏（`@deepseek-ai/dsh-client-ui-sidebar-right`）里的页签，第一次加载会自动打开一次。
+- 两个右侧栏都没有运行时，会退到中央面板，并在侧栏面板列表放一个图标，保证总入口可用。
+- 分类、范围规则和提示已读状态都在 `$DSH_HOME/skill-map/map.json`（工作区文档 v4）。文件缺失或损坏时回到「还没有工作区」的空白状态，不会自动写入未确认的分类。
+- 界面和 skill 文案共用同一个语言设置：`auto` 跟随 `ctx.locale`，手动选择存在 localStorage 的 `dsh-skill-map:language`（旧键 `dsh-skill-map:description-language` 会自动迁移）。界面词典覆盖 `zh`、`en`、`ja`、`es`、`fr`、`de`、`ru`、`pt`；其他 DSH 语言的界面文字回退英文。
+- AI 文案读写在 `$DSH_HOME/skill-map/summaries.auto.<lang>.json`；旧的 `summaries.auto.json` 按中文读取，旧的 `descriptions.<lang>.json` 只作为详情回退。当前语言缺少简介时显示 `data-dsh-part="copy-missing"` 提示条，等用户点按钮才触发同步，不自动调用模型。
+- 用户自己的分类名和工作区名永不翻译；种子分类、默认工作区名以及 AI 新建或改名的分组跟随当前语言。`sync` 和 `workspaces/auto` 接受 BCP 47 的 `language` 字段（默认 `zh`，格式错误返回 400）。
 
 </details>
 
 <details>
-<summary>Config</summary>
+<summary>配置</summary>
 
-| Key | Type | Meaning |
+| 键 | 类型 | 含义 |
 | --- | --- | --- |
-| `enabled` | boolean | Master switch for the host routes. |
-| `customSkillDirs` | string[] | Extra skill roots to scan besides the official ones. |
-| `dshHome` | string | DSH home override; the workspace document lives under it. |
-| `agentsHome` | string | Agents home override (`~/.agents`). |
-| `syncModel` | string | Model route (`provider/model`) used by description sync and AI organize. Defaults to the current agent model. |
+| `enabled` | boolean | 宿主路由总开关。 |
+| `customSkillDirs` | string[] | 官方根之外额外扫描的 skill 目录。 |
+| `dshHome` | string | DSH 主目录覆盖项，工作区文档放在它下面。 |
+| `agentsHome` | string | Agents 主目录覆盖项（`~/.agents`）。 |
+| `syncModel` | string | 补写简介和 AI 整理使用的模型路由（`provider/model`），默认跟随当前 agent 的模型。 |
 
 </details>
 
 <details>
-<summary>Routes</summary>
+<summary>接口</summary>
 
-| Route | Method | Meaning |
+| 路由 | 方法 | 含义 |
 | --- | --- | --- |
-| `/api/dsh-skill-map/list` | GET | Every skill, plus each workspace with its resolved categories, unassigned skills, scope rules, unread changes and per-language generated summaries. |
-| `/api/dsh-skill-map/save` | POST | Writes the whole workspace document, including scope rules and notice read state. |
-| `/api/dsh-skill-map/workspaces/auto` | POST | Sends in-scope skills, descriptions, origins, the active `language` and a natural-language request to the model, which returns editing operations. The host only allows edits to in-scope skills and keeps out-of-scope placements intact unless their category is deleted. |
-| `/api/dsh-skill-map/health` | GET | Health check carrying skill and workspace counts. |
-| `/api/dsh-skill-map/sync` | POST | Asks the model for missing and changed descriptions in the requested `language` (BCP 47, default `zh`). |
-| `/api/dsh-skill-map/source` | GET | On-demand raw `SKILL.md` source for one skill (`name`, optional `cwd`), used by the detail drawer's Source tab. |
+| `/api/dsh-skill-map/list` | GET | 全部 skill，以及每个工作区解析后的分类、未归类、范围规则、未读变更和各语言生成简介。 |
+| `/api/dsh-skill-map/save` | POST | 写入整份工作区文档（含范围规则与已读状态）。 |
+| `/api/dsh-skill-map/workspaces/auto` | POST | 把当前工作区范围内的 skill、描述、来源、当前 `language` 和一句自然语言请求交给模型，模型返回编辑操作；宿主只允许改动范围内的 skill，范围外的归属保持不变（所属分类被删除除外）。 |
+| `/api/dsh-skill-map/health` | GET | 健康检查，带 skill 与工作区数量。 |
+| `/api/dsh-skill-map/sync` | POST | 让模型按请求的 `language`（BCP 47，默认 `zh`）补写缺失和变更的简介。 |
+| `/api/dsh-skill-map/source` | GET | 按需读取单个 skill 的 `SKILL.md` 原文（`name`，可选 `cwd`），供详情抽屉的「原文」页使用。 |
 
 </details>
 
 <details>
-<summary>Security and limits</summary>
+<summary>安全与限制</summary>
 
-- At most 20 workspaces and 200 categories per workspace; categories are flat with no nesting.
-- Each workspace accepts up to 100 include rules and 100 exclude rules; the workspace document is written atomically and parsed defensively, and a broken file falls back to the blank state.
-- Every route is loopback-only or limited to paired devices; skill roots are read-only; the plugin only writes its own files under the DSH home directory.
-- Description sync and AI organize need an `llm` service in the profile; without one they report it as unavailable, and only the first-run sort of a blank workspace falls back to the built-in table.
-- The browser half sends one anonymous install heartbeat per UTC day (random id plus package name): [src/client/telemetry.ts](src/client/telemetry.ts).
+- 最多 20 个工作区，每个工作区最多 200 个分类；分类平铺，不支持嵌套。
+- 每个工作区最多 100 条包含规则和 100 条排除规则；工作区文档原子写入、容错解析，坏文件退回空白态。
+- 所有路由仅接受 loopback 或已配对设备；skill 目录只读；插件只写 DSH 主目录下自己的文件。
+- 「更新简介」和「AI 整理」需要 profile 里有 `llm` 服务；没有时会报告不可用，只有空白工作区的首次分类会退回内置分类表。
+- 浏览器半区每天发送一次匿名安装心跳（随机 id 加包名），实现见 [src/client/telemetry.ts](src/client/telemetry.ts)。
 
 </details>
 
 <details>
-<summary>Development and release</summary>
+<summary>开发与发布</summary>
 
 ```sh
 pnpm install && pnpm typecheck && pnpm test && pnpm build
 ```
 
-To ship: bump `version` in `package.json`, run `pnpm publish:npm`, then attach the `npm pack` artifacts to a GitHub Release. Upload both the versioned `.tgz` and the unversioned `.tgz`.
+发布：升级 `package.json` 的 `version`，运行 `pnpm publish:npm`，再把 `npm pack` 的产物附到 GitHub Release。需要同时有带版本号和不带版本号的两个 `.tgz` 文件。
 
 </details>
 
-## License
+## 许可证
 
-This project is licensed under the [MIT License](LICENSE).
+本项目基于 [MIT 许可证](LICENSE) 发布。

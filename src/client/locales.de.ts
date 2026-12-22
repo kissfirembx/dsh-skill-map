@@ -115,6 +115,7 @@ export const de: Partial<Record<SkillMapKey, string>> = {
   'copy.filling': 'Schreibt…',
   'language.label': 'Sprache',
   'language.auto': 'DSH folgen',
+  'language.sub': 'Oberfläche und Skill-Beschreibungen verwenden beide diese Sprache. Standardmäßig folgt sie DSH und gilt für alle Panels.',
   'origin.bundled': 'Eingebaut',
   'origin.project': 'Projekt',
   'origin.custom': 'Eigener Ort',

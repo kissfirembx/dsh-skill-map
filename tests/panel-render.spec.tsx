@@ -385,7 +385,7 @@ describe('SkillMapPanel workspaces', () => {
     expect(container.querySelector('[data-skill="alpha"]')).not.toBeNull()
   })
 
-  it('switches the whole plugin and skill copy to the picked language', async () => {
+  it('switches the whole plugin and skill copy to the picked language from the more menu', async () => {
     seedExpanded(['c1', UNASSIGNED])
     const data = payload([workspace('w1', '我的分类', '甲类')])
     data.localizedSummaries = {
@@ -397,12 +397,14 @@ describe('SkillMapPanel workspaces', () => {
     })
     await mount(api)
     await click(container.querySelector('[data-open-switch]') as HTMLButtonElement)
-    const select = container.querySelector('[data-dsh-part="language"]') as HTMLSelectElement
-    expect(select).not.toBeNull()
-    await act(async () => {
-      select.value = 'en'
-      select.dispatchEvent(new Event('change', { bubbles: true }))
-    })
+    expect(container.querySelector('[data-popover="switch"] [data-dsh-part="language"]')).toBeNull()
+    await click(container.querySelector('[data-open-menu]') as HTMLButtonElement)
+    await click(container.querySelector('[data-menu="language"]') as HTMLButtonElement)
+    expect(container.querySelector('[data-dsh-view="language"]')).not.toBeNull()
+    expect(container.querySelector('[data-dsh-view="language"]')?.textContent).toContain('跟随 DSH')
+    expect(container.querySelector('[data-language-option="auto"]')?.getAttribute('aria-checked')).toBe('true')
+    await click(container.querySelector('[data-language-option="en"]') as HTMLButtonElement)
+    expect(container.querySelector('[data-dsh-view="language"]')).toBeNull()
     expect(container.textContent).toContain('New category')
     expect(container.querySelector('[data-skill="alpha"]')?.textContent).toContain('English line')
     expect(container.querySelector('[data-dsh-part="copy-missing"]')?.textContent).toContain('1 skills')
@@ -417,6 +419,7 @@ describe('SkillMapPanel workspaces', () => {
     await click(container.querySelector('[data-dsh-part="menu"]') as HTMLButtonElement)
     const pop = container.querySelector('[data-popover="menu"]')
     expect(pop?.textContent).toContain('更新简介')
+    expect(pop?.textContent).toContain('语言')
     expect(pop?.textContent).toContain('删除当前面板')
     expect(pop?.textContent).not.toContain('设置')
     await click(button('删除当前面板'))

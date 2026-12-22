@@ -1,6 +1,6 @@
 # 项目文档
 
-本目录保存面向维护者与协作 Agent 的开发文档。用户安装与功能说明见根目录的 [README.zh.md](../README.zh.md) 和 [README.md](../README.md)。
+本目录保存面向维护者与协作 Agent 的开发文档。用户安装与功能说明见根目录的 [README.md](../README.md)（默认中文）和 [README.en.md](../README.en.md)（英文）。
 
 ## 文档索引
 

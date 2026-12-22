@@ -115,6 +115,7 @@ export const ru: Partial<Record<SkillMapKey, string>> = {
   'copy.filling': 'Пишем…',
   'language.label': 'Язык',
   'language.auto': 'Как в DSH',
+  'language.sub': 'Интерфейс и описания навыков используют этот язык. По умолчанию он совпадает с DSH и действует для всех панелей.',
   'origin.bundled': 'Встроен',
   'origin.project': 'Проект',
   'origin.custom': 'Свой путь',

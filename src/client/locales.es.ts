@@ -115,6 +115,7 @@ export const es: Partial<Record<SkillMapKey, string>> = {
   'copy.filling': 'Escribiendo…',
   'language.label': 'Idioma',
   'language.auto': 'Seguir a DSH',
+  'language.sub': 'La interfaz y los resúmenes de skills usan este idioma. Por defecto sigue a DSH y se aplica a todos los paneles.',
   'origin.bundled': 'Incluido',
   'origin.project': 'Proyecto',
   'origin.custom': 'Personalizado',

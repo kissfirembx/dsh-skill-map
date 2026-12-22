@@ -1,0 +1,16 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="skill-map-gradient" x1="4" y1="4" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6ED2FF" />
+      <stop offset="0.55" stop-color="#5C8DF5" />
+      <stop offset="1" stop-color="#4E54E8" />
+    </linearGradient>
+  </defs>
+  <rect x="3" y="3" width="30" height="30" rx="9" fill="url(#skill-map-gradient)" />
+  <path d="M18 28.4c-3.8-4.4-7.6-8.3-7.6-12.6a7.6 7.6 0 0 1 15.2 0c0 4.3-3.8 8.2-7.6 12.6Z" fill="#FFFFFF" />
+  <g fill="url(#skill-map-gradient)">
+    <rect x="14.2" y="11.5" width="7.6" height="1.8" rx="0.9" />
+    <rect x="14.2" y="14.5" width="5.7" height="1.8" rx="0.9" />
+    <rect x="14.2" y="17.5" width="7.6" height="1.8" rx="0.9" />
+  </g>
+</svg>

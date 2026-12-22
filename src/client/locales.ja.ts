@@ -115,6 +115,7 @@ export const ja: Partial<Record<SkillMapKey, string>> = {
   'copy.filling': '執筆中…',
   'language.label': '言語',
   'language.auto': 'DSH に合わせる',
+  'language.sub': '画面とスキルの紹介はどちらもこの言語を使います。標準では DSH に合わせ、変更するとすべてのパネルに適用されます。',
   'origin.bundled': '内蔵',
   'origin.project': 'プロジェクト',
   'origin.custom': 'カスタム',

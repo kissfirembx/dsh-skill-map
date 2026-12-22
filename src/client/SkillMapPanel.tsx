@@ -16,7 +16,7 @@
  * The detail sheet has two tabs: a sparse overview and the raw SKILL.md text,
  * fetched lazily through the host's `source` route so the list payload stays
  * small. Descriptions come from each skill's own SKILL.md; a translation cache
- * kept beside the map file can be selected inside the panel switcher.
+ * kept beside the map file can be selected from the overflow menu.
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -407,9 +407,9 @@ function storeExpandedStore(store: ExpandedStore): void {
 
 function BrandIcon(): React.JSX.Element {
   return (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
-      <path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z" />
-      <path d="M4 7.5 12 12l8-4.5M12 12v9" />
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 21c-3.3-3.8-6.5-7.1-6.5-10.8a6.5 6.5 0 0 1 13 0C18.5 13.9 15.3 17.2 12 21Z" />
+      <path d="M9.4 9.9h5.2M9.4 12.6h3.4" />
     </svg>
   )
 }
@@ -1155,6 +1155,7 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
   const language = getEffectiveLanguage()
   const preferredLanguage = getPreferredLanguage()
   const [scopeOpen, setScopeOpen] = useState(false)
+  const [languageOpen, setLanguageOpen] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
   const [aiDraft, setAiDraft] = useState('')
   const [classifying, setClassifying] = useState(false)
@@ -1244,6 +1245,7 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
         setSearchOpen(true)
         setSwitchOpen(false)
         setMenuOpen(false)
+        setLanguageOpen(false)
         setCatMenu(undefined)
       }
     }
@@ -1454,6 +1456,7 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
     setAiDraft('')
     setSwitchOpen(false)
     setMenuOpen(false)
+    setLanguageOpen(false)
     setCatMenu(undefined)
     setDetailSkill(undefined)
     setPendingDeleteWs(undefined)
@@ -1464,6 +1467,7 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
     setScopeOpen(true)
     setSwitchOpen(false)
     setMenuOpen(false)
+    setLanguageOpen(false)
     setAiOpen(false)
     setCatMenu(undefined)
   }, [])
@@ -1486,6 +1490,7 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
   const openWsModal = useCallback((mode: 'new' | 'rename', workspace?: LocalWorkspace): void => {
     setSwitchOpen(false)
     setMenuOpen(false)
+    setLanguageOpen(false)
     setCatMenu(undefined)
     setWsModal({
       mode,
@@ -1647,6 +1652,7 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
     setCatMenu(undefined)
     setSwitchOpen(false)
     setMenuOpen(false)
+    setLanguageOpen(false)
   }, [])
 
   // Fetch the source text lazily, once per opened skill (cached afterwards).
@@ -1712,6 +1718,15 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
     document.addEventListener('keydown', onKey)
     return () => { document.removeEventListener('keydown', onKey) }
   }, [detailSkill])
+
+  useEffect(() => {
+    if (!languageOpen) return
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setLanguageOpen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('keydown', onKey) }
+  }, [languageOpen])
 
   useEffect(() => {
     if (!aiOpen) return
@@ -1808,6 +1823,7 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
   const closePopovers = (): void => {
     setSwitchOpen(false)
     setMenuOpen(false)
+    setLanguageOpen(false)
     setCatMenu(undefined)
   }
 
@@ -1848,7 +1864,6 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
 
   const renderHeader = (): React.JSX.Element => (
     <header className={css.titlebar}>
-      <span className={css.brand} aria-hidden="true"><BrandIcon /></span>
       {active === undefined
         ? <span className={css.panelTitleStatic}>{tt('entry.label')}</span>
         : (
@@ -2402,22 +2417,6 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
             <PlusIcon />
             {tt('workspace.add')}
           </button>
-          <div className={css.popSep} />
-          <label className={css.langRow}>
-            <span>{tt('language.label')}</span>
-            <select
-              className={css.langSelect}
-              data-dsh-part="language"
-              aria-label={tt('language.label')}
-              value={preferredLanguage}
-              onChange={(event) => { setPreferredLanguage(event.target.value) }}
-            >
-              <option value={AUTO_LANGUAGE}>{tt('language.auto')}</option>
-              {SUPPORTED_LANGUAGE_IDS.map((tag) => (
-                <option key={tag} value={tag}>{languageLabel(tag)}</option>
-              ))}
-            </select>
-          </label>
         </div>
       )}
 
@@ -2454,6 +2453,21 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
             onClick={runSync}
           >
             {syncing ? tt('action.syncing') : tt('action.sync')}
+          </button>
+          <div className={css.popSep} />
+          <button
+            type="button"
+            className={css.popItem}
+            data-menu="language"
+            onClick={() => {
+              setMenuOpen(false)
+              setLanguageOpen(true)
+            }}
+          >
+            {tt('language.label')}
+            <span className={css.popMeta}>
+              {preferredLanguage === AUTO_LANGUAGE ? tt('language.auto') : languageLabel(preferredLanguage)}
+            </span>
           </button>
           <div className={css.popSep} />
           <button
@@ -2520,6 +2534,49 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
               )
             })()}
           </div>
+        </div>
+      )}
+
+      {languageOpen && (
+        <div
+          className={css.backdrop}
+          data-dsh-view="language"
+          onClick={(event) => { if (event.target === event.currentTarget) setLanguageOpen(false) }}
+        >
+          <section className={css.sheet} role="dialog" aria-modal="true" aria-label={tt('language.label')}>
+            <header className={css.sheetHead}>
+              <button type="button" className={css.iconBtn} aria-label={tt('scope.back')} title={tt('scope.back')} onClick={() => { setLanguageOpen(false) }}>
+                <BackIcon />
+              </button>
+              <span className={css.sheetTitle}>{tt('language.label')}</span>
+            </header>
+            <div className={css.sheetBody}>
+              <p className={css.langHint}>{tt('language.sub')}</p>
+              <div className={css.langList} role="radiogroup" aria-label={tt('language.label')}>
+                {[AUTO_LANGUAGE, ...SUPPORTED_LANGUAGE_IDS].map((tag) => {
+                  const selected = preferredLanguage === tag
+                  const label = tag === AUTO_LANGUAGE ? tt('language.auto') : languageLabel(tag)
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      className={css.langOption}
+                      role="radio"
+                      aria-checked={selected}
+                      data-language-option={tag}
+                      onClick={() => {
+                        setPreferredLanguage(tag)
+                        setLanguageOpen(false)
+                      }}
+                    >
+                      <span className={css.langName}>{label}</span>
+                      {selected && <span className={css.langCheck}><CheckIcon /></span>}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          </section>
         </div>
       )}
 

@@ -1,7 +1,8 @@
 {
   "name": "@kissfire/dsh-skill-map",
-  "description": "Sort all your DSH skills into groups, find them fast, and use them in your own language.",
-  "version": "0.6.0",
+  "description": "把 DSH 里的 skill 分好类，一眼找到要用的那个，还能用你自己的语言。",
+  "version": "0.7.0",
+  "icon": "./icon.svg",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/kissfirembx/dsh-skill-map.git"
@@ -29,6 +30,7 @@
       "default": "./lib/client.js"
     },
     "./src/*": "./src/*",
+    "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
   "dsh": {
@@ -85,8 +87,9 @@
     "lib/**/*.d.ts",
     "lib/**/*.d.ts.map",
     "cordis.patch.yml",
+    "icon.svg",
     "README.md",
-    "README.zh.md"
+    "README.en.md"
   ],
   "publishConfig": {
     "access": "public"
