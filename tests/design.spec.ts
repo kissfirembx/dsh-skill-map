@@ -6,7 +6,7 @@ import { en, zh } from '../src/client/locales.ts'
 const cssPath = join(process.cwd(), 'src', 'client', 'skill-map-panel.module.css')
 
 /**
- * Design-system guardrails from local/notes/design-spec.md: token-only colour,
+ * Design-system guardrails: token-only colour,
  * no shadows, three font weights, reduced-motion coverage and key parity.
  */
 describe('quiet workbench design constraints', () => {

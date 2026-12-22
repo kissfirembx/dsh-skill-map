@@ -51,7 +51,7 @@
 | [tests/panel-render.spec.tsx](../../tests/panel-render.spec.tsx) | 面板渲染、折叠持久化、范围草稿保存／放弃测试 |
 | [tests/routes.spec.ts](../../tests/routes.spec.ts) | 路由测试，包含 source 路由 |
 
-更细的架构契约、存储格式、安全语义与发布流程见本地维护文件 `AGENTS.md`（未纳入版本控制）与 [README.zh.md](../../README.zh.md)。
+更细的架构契约、存储格式、安全语义与发布流程见 [README.zh.md](../../README.zh.md) 与 [CONTRIBUTING.md](../../CONTRIBUTING.md)。
 
 ## 4. 验证记录
 
@@ -60,12 +60,12 @@
 | `pnpm typecheck` | 通过 |
 | `pnpm exec vitest run --maxWorkers=2` | 通过，19 个测试文件、234 项测试 |
 | `pnpm build` | 通过，产出 `lib/index.js` 与 `lib/client.js` |
-| 真实 DSH Web 验证 | 首次打开分组全部折叠；展开状态刷新后保持；悬停 `/dbs` 为蓝色胶囊；范围编辑器保存、放弃确认、仓库页签均正常；无控制台错误 |
+| 真实 DSH Web 验证 | 首次打开分组全部折叠；展开状态刷新后保持；悬停 `/daily-plan` 为蓝色胶囊；范围编辑器保存、放弃确认、仓库页签均正常；无控制台错误 |
 
 说明：
 
 - Windows 本机直接运行 `pnpm test` 可能因并发 worker 启动超时；优先使用 `pnpm exec vitest run --maxWorkers=2`。CI 使用标准 `pnpm test`。
-- 视觉对照原型保存在本机 `local/prototype/`（被 `.gitignore` 忽略），不作为仓库依赖。
+- 视觉对照稿只保存在设计工作目录，不随仓库发布，也不作为仓库依赖。
 
 ## 5. 约束与注意事项
 
@@ -78,13 +78,6 @@
 
 ## 6. 后续接手
 
-1. 阅读根目录 [README.zh.md](../../README.zh.md)、[CONTRIBUTING.md](../../CONTRIBUTING.md) 与本地 `AGENTS.md`。
+1. 阅读根目录 [README.zh.md](../../README.zh.md) 与 [CONTRIBUTING.md](../../CONTRIBUTING.md)。
 2. 修改后运行 `pnpm typecheck`、`pnpm exec vitest run --maxWorkers=2`、`pnpm build`。
-3. 若继续调整 UI，先核对 `local/prototype/` 的定稿原型与 `tests/design.spec.ts` 约束。
-4. 若需要查看原始会话过程，可再次调用 `handoff` 或查阅本机对话记录；本文只保留可公开交接的必要信息。
-
-## 7. Suggested skills
-
-- `handoff`：需要再次压缩当前会话并生成交接文档时调用。
-- `writing-for-agents`：需要修改 `AGENTS.md`、`CLAUDE.md` 或其他给 Agent 读取的规则文档时调用。
-- 常规开发不需要额外业务 Skill，按仓库脚本与 `AGENTS.md` 执行即可。
+3. 若继续调整 UI，先对照仓库 `assets/` 中的最新界面截图与 `tests/design.spec.ts` 约束。

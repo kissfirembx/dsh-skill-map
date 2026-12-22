@@ -2,57 +2,66 @@
 
 [English](README.md) | 中文
 
-**它把你装的一堆 skill 分好类，找起来快得多。**
+**把装好的 skill 分好类，一眼找到要用的那个。**
 
-在 DSH 里装了很多 skill 以后，光看名字，常常想不起哪个才是要用的。这个插件（就是给 DSH 加功能的小程序）把它们摆到右边的一页里，让你自己分。按「写代码、写文档、处理表格」分可以，按「常用、不常用」分也可以。
+DSH 里的 skill 变多以后，光看名字常常想不起它是做什么的。这个插件给 DSH 的右边栏加一页「技能地图」：把全部 skill 摆出来，按你自己的习惯分组。常用的放一起，写东西的放一起，做计划的放一起。
 
-分好的结果存在你自己的电脑上，插件换新版本也不会丢。
+分好的结果存在你自己的电脑里，升级插件不会丢。
 
-## 它能做什么
+![技能地图演示](https://raw.githubusercontent.com/kissfirembx/dsh-skill-map/main/assets/demo.gif)
 
-- 右边多一页，专门放 skill。
-- 一个工作区就是一套分法。点顶栏的面板名称可以切换、新建或重命名面板；删除当前面板收在「⋯」菜单里（会先问你一句）。
-- 每个工作区可以单独设置管理范围：点搜索图标旁的筛选按钮打开精简的范围面板，草稿态编辑包含／排除规则——内联输入名称通配规则，或在可搜索的技能／仓库勾选列表里直接勾选（已有的来源规则仍以规则标签展示）。点「保存更改」才写入，带未保存改动退出会先确认。排除规则优先于包含规则；范围外 skill 不展示、不计数，已有归属会隐藏保留，范围放宽后自动恢复。
-- 点列表工具条里的「AI 整理」，用一句话（或点一条快捷建议）说想怎么改：新建、改名、删除、排序分组，把某个 skill 移到别的分组或未归类，按项目或用途重新整理。整理结果会直接写回当前面板。模型只能看到并改动当前工作区范围内的 skill，只执行你提到的改动；没提到的分类和 skill 保持原样。操作会逐条校验，名字对不上或会冲突的操作会跳过并说明；新建同名分组会复用已有分组。
-- 分类能改名、拖着换位置、能删掉；skill 用鼠标拖一下就换分类。
-- 每个 skill 是一张紧凑卡片：名字加一句话说明它是干什么的。点一下卡片会复制 `/skill-name`，首次使用的提示条可以关掉。鼠标停上去或键盘聚焦时，右侧露出两个图标按钮：标签图标直接打开分类选择浮层，文档图标直接打开详情抽屉。
-- 详情抽屉分「概览 / 原文」两页：概览显示简介、来源与分类；原文按需读取这个 skill 的 `SKILL.md`。底栏按钮可以直接复制斜杠命令。
-- 搜索平时不占位置：点搜索图标或按 Cmd/Ctrl+K 才展开搜索行，按名字和简介过滤。
-- 暂时没想好放哪的，先扔进「未归类」收件箱，它一直在列表最下面。
-- 新装并进入范围的 skill、卸载或离开范围的 skill，以及 AI 整理的结果，会在列表底部的次要提示条里汇总；展开能看明细，点「去分类」直接打开未归类，点「知道了」按工作区记住已读。
-- 分类首次打开时默认全部折叠；展开或折叠任意分组会按工作区记在 localStorage 里，切到其他会话或重新打开面板后仍保持上次的状态。「⋯」菜单只放展开／折叠全部分类、更新简介（让 AI 补写缺失简介，不会盖掉你手写的那条）和删除当前面板。
+## 它有什么用
 
-## 怎么装
+- **自己分类**：新建、改名、拖动分类；skill 也能拖到别的分类。
+- **点一下复制**：点 skill 卡片就复制 `/skill-name`。鼠标停上去会出现两个小按钮，可以换分类，也可以看详情。
+- **找得快**：点放大镜或按 Ctrl/Cmd+K 搜索；点漏斗设置这个面板管理哪些 skill。
+- **AI 帮忙整理**：在「AI 整理」里说一句你想怎么分。它只改你当前面板里的 skill，没提到的不会乱动。
+- **状态记得住**：分类默认全部折叠；你展开或折叠过哪些分组，切到别的会话再回来也会保持原样。
+- **看详情**：卡片下面有一句大白话说明；点文档图标能看完整说明和 `SKILL.md` 原文。
 
-先在电脑上装好 DSH（需要 0.3.0-rc.2 或更新版本），然后在命令行里粘贴这一行，回车：
+## 怎么安装
+
+先装好 DSH（需要 0.3.0-rc.2 或更新版本），然后在终端粘贴这一行并回车：
 
 ```sh
 dsh plugin --profile web add @kissfire/dsh-skill-map
 ```
 
-装完重启 `dsh web`，右边的标签栏里就多一个「技能地图」。
+装好后重启 `dsh web`，右边栏就会多一个「技能地图」页签。
 
-上面的装不上，还可以直接下装好的包。这个地址是固定的，永远指向最新版：
+如果上面的方法装不上，可以直接装打包好的文件。这个地址固定不变，永远指向最新版：
 
 ```sh
 dsh plugin --profile web add https://github.com/kissfirembx/dsh-skill-map/releases/latest/download/kissfire-dsh-skill-map.tgz
 ```
 
-## 许可证
+## 看看界面
 
-本项目基于 [MIT 许可证](LICENSE) 发布。
+![技能地图主面板](https://raw.githubusercontent.com/kissfirembx/dsh-skill-map/main/assets/skill-map-panel.png)
 
-## 想看得更细
+![技能详情](https://raw.githubusercontent.com/kissfirembx/dsh-skill-map/main/assets/skill-map-detail.png)
 
-下面是给会用的人看的，点开折叠块。
+[播放完整演示视频（MP4）](https://github.com/kissfirembx/dsh-skill-map/blob/main/assets/demo.mp4)
+
+> 图片和视频里的 skill 都是演示用的虚构数据，不包含任何真实用户信息。
+
+## 数据放在哪里
+
+- 分类和面板设置放在 `$DSH_HOME/skill-map/map.json`。
+- 简介和一句话说明放在 `$DSH_HOME/skill-map/summaries.json`。
+- 插件不会修改你的 skill 文件，只会读取它们。
+
+## 给工程师看
+
+面向维护者的配置、接口、安全规则和开发命令都折叠在下面。
 
 <details>
-<summary>它出现在哪里、文件存在哪、怎么换语言</summary>
+<summary>显示位置与数据文件</summary>
 
-- 装了 `dsh-better-sidebar`，它是那个侧栏里的一个页签；没装，就是官方右侧栏（`@deepseek-ai/dsh-client-ui-sidebar-right`）里的页签，第一次加载时自动打开一次。
-- 两个右侧栏都不在跑的时候，它会退到中央面板，并在侧栏的面板列表里放一个图标，总之一定有入口。
-- 分好的结果存在 `$DSH_HOME/skill-map/map.json`（工作区文档 v4，含每个工作区的范围规则与变更提示已读状态）。文件缺失或者被改坏了，就退回「还没有工作区」的空白状态，不会替你塞一套你没点过头的分类。
-- 面板切换浮层底部会在存在译文缓存时出现描述语言选择：切换 skill 自己写的原文，或 `$DSH_HOME/skill-map/descriptions.<lang>.json` 里的译文。某个 skill 没有译文就显示原文。
+- 装了 `dsh-better-sidebar` 时，它是那个侧栏里的一个页签；没装时，是官方右侧栏（`@deepseek-ai/dsh-client-ui-sidebar-right`）里的页签，第一次加载会自动打开一次。
+- 两个右侧栏都没有运行时，会退到中央面板，并在侧栏面板列表放一个图标，保证总入口可用。
+- 分类、范围规则和提示已读状态都在 `$DSH_HOME/skill-map/map.json`（工作区文档 v4）。文件缺失或损坏时回到「还没有工作区」的空白状态，不会自动写入未确认的分类。
+- 有译文缓存时，面板切换浮层底部会出现描述语言选择，读取 `$DSH_HOME/skill-map/descriptions.<lang>.json`；某个 skill 没有译文就显示原文。
 
 </details>
 
@@ -62,10 +71,10 @@ dsh plugin --profile web add https://github.com/kissfirembx/dsh-skill-map/releas
 | 键 | 类型 | 含义 |
 | --- | --- | --- |
 | `enabled` | boolean | 宿主路由总开关。 |
-| `customSkillDirs` | string[] | 官方根之外的额外 skill 扫描根。 |
+| `customSkillDirs` | string[] | 官方根之外额外扫描的 skill 目录。 |
 | `dshHome` | string | DSH 主目录覆盖项，工作区文档放在它下面。 |
 | `agentsHome` | string | Agents 主目录覆盖项（`~/.agents`）。 |
-| `syncModel` | string | 补文案与 AI 调整用的模型路由（`provider/model`），默认用当前 agent 的模型。 |
+| `syncModel` | string | 补写简介和 AI 整理使用的模型路由（`provider/model`），默认跟随当前 agent 的模型。 |
 
 </details>
 
@@ -74,11 +83,11 @@ dsh plugin --profile web add https://github.com/kissfirembx/dsh-skill-map/releas
 
 | 路由 | 方法 | 含义 |
 | --- | --- | --- |
-| `/api/dsh-skill-map/list` | GET | 全部 skill，以及每个工作区解析后的分类、未归类、范围规则产生的未读变更。 |
+| `/api/dsh-skill-map/list` | GET | 全部 skill，以及每个工作区解析后的分类、未归类、范围规则和未读变更。 |
 | `/api/dsh-skill-map/save` | POST | 写入整份工作区文档（含范围规则与已读状态）。 |
-| `/api/dsh-skill-map/workspaces/auto` | POST | 把工作区现状、当前范围内的 skill 及其描述与来源、一句自然语言请求（`instruction`）交给模型，由模型返回一组编辑操作（建组／改名／删除／排序／移动 skill／改工作区名），host 只校验并改动范围内的 skill，范围外归属保持不变（除非所属分类被删除）。 |
+| `/api/dsh-skill-map/workspaces/auto` | POST | 把当前工作区范围内的 skill、描述、来源和一句自然语言请求交给模型，模型返回编辑操作；宿主只允许改动范围内的 skill，范围外的归属保持不变（所属分类被删除除外）。 |
 | `/api/dsh-skill-map/health` | GET | 健康检查，带 skill 与工作区数量。 |
-| `/api/dsh-skill-map/sync` | POST | 让模型补写缺失和变更的文案。 |
+| `/api/dsh-skill-map/sync` | POST | 让模型补写缺失和变更的简介。 |
 | `/api/dsh-skill-map/source` | GET | 按需读取单个 skill 的 `SKILL.md` 原文（`name`，可选 `cwd`），供详情抽屉的「原文」页使用。 |
 
 </details>
@@ -86,11 +95,11 @@ dsh plugin --profile web add https://github.com/kissfirembx/dsh-skill-map/releas
 <details>
 <summary>安全与限制</summary>
 
-- 最多 20 个工作区，每个最多 200 个分类；分类是平铺的，不支持嵌套。
-- 每个工作区最多 100 条包含规则与 100 条排除规则；工作区文档原子写入、容错解析，坏文件退回空白态。
-- 所有路由只认 loopback（或已配对设备），skill 目录只读；插件只写 DSH 主目录下自己的文件。
-- 「更新简介」和「AI 整理」需要 profile 里有 `llm` 服务；没有时报告不可用，只有空白工作区的首次分类会退回内置分类表。
-- 浏览器半区每天发一次匿名安装心跳（随机 id 加包名），实现见 [src/client/telemetry.ts](src/client/telemetry.ts)。
+- 最多 20 个工作区，每个工作区最多 200 个分类；分类平铺，不支持嵌套。
+- 每个工作区最多 100 条包含规则和 100 条排除规则；工作区文档原子写入、容错解析，坏文件退回空白态。
+- 所有路由仅接受 loopback 或已配对设备；skill 目录只读；插件只写 DSH 主目录下自己的文件。
+- 「更新简介」和「AI 整理」需要 profile 里有 `llm` 服务；没有时会报告不可用，只有空白工作区的首次分类会退回内置分类表。
+- 浏览器半区每天发送一次匿名安装心跳（随机 id 加包名），实现见 [src/client/telemetry.ts](src/client/telemetry.ts)。
 
 </details>
 
@@ -101,6 +110,10 @@ dsh plugin --profile web add https://github.com/kissfirembx/dsh-skill-map/releas
 pnpm install && pnpm typecheck && pnpm test && pnpm build
 ```
 
-发布：升 `package.json` 的 `version`，跑 `pnpm publish:npm`，再把 `npm pack` 的产物附到 GitHub Release。
+发布：升级 `package.json` 的 `version`，运行 `pnpm publish:npm`，再把 `npm pack` 的产物附到 GitHub Release。需要同时有带版本号和不带版本号的两个 `.tgz` 文件。
 
 </details>
+
+## 许可证
+
+本项目基于 [MIT 许可证](LICENSE) 发布。
