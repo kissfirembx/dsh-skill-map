@@ -21,19 +21,39 @@ Your groups are saved on your own computer, so upgrading the plugin will not wip
 
 ## Install
 
-Install DSH first (0.3.0-rc.2 or newer), then paste this line into a terminal and press Enter:
+Install DSH first, version 0.3.0-rc.2 or newer.
+
+### Option 1: Install from npm (recommended)
+
+The plugin is published on npm as `@kissfire/dsh-skill-map`. `dsh plugin` downloads it from npm and puts it where DSH can find it.
+
+Open a terminal, paste this line, and press Enter:
 
 ```sh
 dsh plugin --profile web add @kissfire/dsh-skill-map
 ```
 
-Restart `dsh web`, and the right sidebar gets one more tab: "Skill Map".
+When it finishes, restart `dsh web`. The right sidebar will now have a "Skill Map" tab.
 
-If that does not work, install the ready-built package instead. This link never changes and always points at the newest release:
+You can check the [plugin page on npm](https://www.npmjs.com/package/@kissfire/dsh-skill-map) to see the latest version.
+
+### Option 2: Download the ready-made file from GitHub
+
+If Option 1 does not work (for example, npm cannot be reached, or you want one fixed version), download the ready-built file from GitHub. This link never changes and always points at the newest release:
 
 ```sh
 dsh plugin --profile web add https://github.com/kissfirembx/dsh-skill-map/releases/latest/download/kissfire-dsh-skill-map.tgz
 ```
+
+After it finishes, restart `dsh web` the same way.
+
+### Check that it worked
+
+1. Restart `dsh web`.
+2. Look for "Skill Map" in the DSH right sidebar.
+3. Open it. If you can see your skills and groups, it is ready. If there are no groups yet, make one yourself or click "AI Organize" to let AI sort them.
+
+If the tab does not show up, first make sure your DSH version is new enough, then fully close `dsh web` and open it again.
 
 ## Screenshots
 

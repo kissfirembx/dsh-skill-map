@@ -21,19 +21,39 @@ DSH 里的 skill 变多以后，光看名字常常想不起它是做什么的。
 
 ## 怎么安装
 
-先装好 DSH（需要 0.3.0-rc.2 或更新版本），然后在终端粘贴这一行并回车：
+先装好 DSH，版本要 0.3.0-rc.2 或更新。
+
+### 方法一：从 npm 安装（推荐）
+
+这个插件已经发布在 npm 上，包名叫 `@kissfire/dsh-skill-map`。`dsh plugin` 会去 npm 把它下载下来，放到 DSH 找得到的地方。
+
+打开终端，把下面这一行粘进去，按回车：
 
 ```sh
 dsh plugin --profile web add @kissfire/dsh-skill-map
 ```
 
-装好后重启 `dsh web`，右边栏就会多一个「技能地图」页签。
+等它跑完，再重启 `dsh web`。右边栏里就会多出一个「技能地图」页签。
 
-如果上面的方法装不上，可以直接装打包好的文件。这个地址固定不变，永远指向最新版：
+想看看它最新是什么版本，可以打开 [npm 上的插件页面](https://www.npmjs.com/package/@kissfire/dsh-skill-map)。
+
+### 方法二：从 GitHub 下载打包好的文件
+
+如果方法一装不上（比如连不上 npm，或者想装某一个固定版本），可以直接下载 GitHub 上打包好的文件。下面这个地址永远指向最新版：
 
 ```sh
 dsh plugin --profile web add https://github.com/kissfirembx/dsh-skill-map/releases/latest/download/kissfire-dsh-skill-map.tgz
 ```
+
+装好以后，同样重启 `dsh web`。
+
+### 装好以后怎么确认
+
+1. 重启 `dsh web`。
+2. 看 DSH 的右边栏有没有「技能地图」。
+3. 点开能看到 skill 和分类，就装好了。还没分类的话，可以先自己建，或者点「AI 整理」让它帮你分。
+
+如果右边栏没有出现，先确认 DSH 版本够新，再把 `dsh web` 完全关掉，重新打开一次。
 
 ## 看看界面
 
