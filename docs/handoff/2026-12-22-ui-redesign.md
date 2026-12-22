@@ -4,7 +4,7 @@
 | --- | --- |
 | 日期 | 2026-12-22 |
 | 仓库 | [kissfirembx/dsh-skill-map](https://github.com/kissfirembx/dsh-skill-map) |
-| 版本 | 0.5.0 |
+| 版本 | 0.5.2 |
 | 状态 | UI 重构已完成，进入维护与后续迭代 |
 | 范围 | DSH Web GUI 插件「技能地图」的界面重构、交互补齐与稳定性修复 |
 
@@ -17,6 +17,7 @@
 ### 2.1 主面板与交互
 
 - 重写 `src/client/SkillMapPanel.tsx` 与 `src/client/skill-map-panel.module.css`，对齐定稿原型：顶栏、搜索、筛选、更多菜单、列表工具条、紧凑技能卡片、详情抽屉、范围编辑器、AI 整理抽屉和底部变更条。
+- 字体层级明确区分分类与技能：分类标题 13px / 600，技能名 12px / 500，说明 11px / 400；`tests/design.spec.ts` 守护分类标题的字号和字重都高于技能名。
 - 搜索默认收起，支持 Cmd/Ctrl+K 或点击展开；按名称与简介过滤。
 - 技能卡片悬停或聚焦时显示两个纯图标操作：分类选择与技能详情。
 - 分组首次打开默认全部折叠；展开状态按工作区保存到 localStorage 键 `dsh-skill-map:expanded-categories`，数据格式为 `{ workspaceId: string[] }`，`__unassigned__` 与分类 id 同列。切换工作区、切会话重挂载或刷新后保留各自状态。
@@ -58,7 +59,7 @@
 | 检查项 | 结果 |
 | --- | --- |
 | `pnpm typecheck` | 通过 |
-| `pnpm exec vitest run --maxWorkers=2` | 通过，19 个测试文件、234 项测试 |
+| `pnpm exec vitest run --maxWorkers=2` | 通过，19 个测试文件、235 项测试 |
 | `pnpm build` | 通过，产出 `lib/index.js` 与 `lib/client.js` |
 | 真实 DSH Web 验证 | 首次打开分组全部折叠；展开状态刷新后保持；悬停 `/daily-plan` 为蓝色胶囊；范围编辑器保存、放弃确认、仓库页签均正常；无控制台错误 |
 

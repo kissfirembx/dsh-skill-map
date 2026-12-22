@@ -494,16 +494,16 @@
 .catToggle {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 28px;
+  gap: 6px;
+  height: 30px;
   padding: 0 6px 0 2px;
   color: var(--sm-text);
   background: transparent;
   border: none;
   border-radius: 6px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.005em;
+  letter-spacing: -0.005em;
   cursor: pointer;
 }
 
@@ -675,9 +675,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--sm-text);
-  font-size: 12.5px;
-  font-weight: 600;
-  letter-spacing: -0.005em;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
 }
 
 .newDot {
@@ -697,8 +697,8 @@
   overflow: hidden;
   margin-top: 1px;
   color: var(--sm-text-2);
-  font-size: 11.5px;
-  line-height: 16px;
+  font-size: 11px;
+  line-height: 15px;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 1;
   transition: padding-right 120ms ease-out;

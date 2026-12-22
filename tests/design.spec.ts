@@ -26,6 +26,20 @@ describe('quiet workbench design constraints', () => {
     expect(css).toContain('prefers-reduced-motion: reduce')
   })
 
+  it('keeps category headings larger and bolder than skill names', async () => {
+    const css = await readFile(cssPath, 'utf8')
+    const rule = (selector: string): string => {
+      const match = css.match(new RegExp(`\\.${selector}\\s*\\{([^}]*)\\}`))
+      return match?.[1] ?? ''
+    }
+    const size = (body: string): number => Number(body.match(/font-size\s*:\s*([\d.]+)px/)?.[1])
+    const weight = (body: string): number => Number(body.match(/font-weight\s*:\s*(\d+)/)?.[1])
+    const heading = rule('catToggle')
+    const skill = rule('skillName')
+    expect(size(heading)).toBeGreaterThan(size(skill))
+    expect(weight(heading)).toBeGreaterThan(weight(skill))
+  })
+
   it('keeps the zh and en dictionaries aligned', () => {
     expect(Object.keys(en).sort()).toEqual(Object.keys(zh).sort())
   })
