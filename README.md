@@ -8,7 +8,7 @@ When you install a lot of skills in DSH, their names no longer tell you what the
 
 Your groups are saved on your own computer, so upgrading the plugin will not wipe them.
 
-![Skill Map demo](https://raw.githubusercontent.com/kissfirembx/dsh-skill-map/main/assets/demo.gif)
+![Skill Map demo](https://raw.githubusercontent.com/kissfirembx/dsh-skill-map/main/assets/demo-en.gif)
 
 ## What it can do
 
@@ -18,6 +18,15 @@ Your groups are saved on your own computer, so upgrading the plugin will not wip
 - **Ask AI to tidy up**: tell "AI Organize" how you want things grouped. It only changes skills inside the current panel and leaves everything you did not mention alone.
 - **Remember what was open**: groups start collapsed. When you expand or collapse groups, that state is remembered after switching sessions or reopening the panel.
 - **See details**: each card shows a one-line explanation. Click the document icon to read the full description and the raw `SKILL.md`.
+- **Work in your language**: the panel and skill explanations follow the DSH language, and you can choose another language inside the panel.
+
+## Languages
+
+The panel works in many languages, not just Chinese and English. It comes with Chinese, English, Japanese, Spanish, French, German, Russian and Portuguese. By default it follows the language of DSH. You can also pick a different language at the bottom of the panel switcher.
+
+The same language setting is used for the one-line and full descriptions of skills. If a skill has no description in the chosen language yet, the panel still shows its original text and offers a "Let AI fill in" button. It only asks AI when you click that button.
+
+Your own group names and panel names stay as you wrote them. Only the starter groups and new text made by AI follow the chosen language. If DSH uses a language outside the eight above, the panel buttons fall back to English, and AI-written descriptions still follow that DSH language.
 
 ## Install
 
@@ -66,18 +75,18 @@ If the tab does not show up, first make sure your DSH version is new enough, the
 
 ## Screenshots
 
-![Skill Map panel](https://raw.githubusercontent.com/kissfirembx/dsh-skill-map/main/assets/skill-map-panel.png)
+![Skill Map panel](https://raw.githubusercontent.com/kissfirembx/dsh-skill-map/main/assets/skill-map-panel-en.png)
 
-![Skill details](https://raw.githubusercontent.com/kissfirembx/dsh-skill-map/main/assets/skill-map-detail.png)
+![Skill details](https://raw.githubusercontent.com/kissfirembx/dsh-skill-map/main/assets/skill-map-detail-en.png)
 
-[Play the full demo video (MP4)](https://github.com/kissfirembx/dsh-skill-map/blob/main/assets/demo.mp4)
+[Play the full demo video (MP4)](https://github.com/kissfirembx/dsh-skill-map/blob/main/assets/demo-en.mp4)
 
 > All skills shown in the images and video are fake demo data. No real user information is included.
 
 ## Where data lives
 
 - Groups and panel settings live in `$DSH_HOME/skill-map/map.json`.
-- Short descriptions and one-line summaries live in `$DSH_HOME/skill-map/summaries.json`.
+- Short descriptions and one-line summaries live in `$DSH_HOME/skill-map/summaries.json`. AI-written descriptions for each language live next to it in `summaries.auto.<lang>.json`.
 - The plugin never changes your skill files; it only reads them.
 
 ## For engineers
@@ -90,7 +99,9 @@ Config, routes, security rules and development commands are folded below.
 - With `dsh-better-sidebar` installed it is a tab in that sidebar; without it, it is a tab in the official right sidebar (`@deepseek-ai/dsh-client-ui-sidebar-right`) and opens once on first load.
 - When neither right sidebar is running, it falls back to a central panel and adds an icon in the sidebar panel list, so there is always an entry point.
 - Groups, scope rules and notice read state live in `$DSH_HOME/skill-map/map.json` (workspace document v4). A missing or broken file falls back to the blank "no workspace yet" state instead of writing a classification you never confirmed.
-- When translation caches exist, a description language picker appears at the bottom of the panel switcher, reading `$DSH_HOME/skill-map/descriptions.<lang>.json`. A skill without a translation keeps its original text.
+- One language setting drives both the UI and skill copy: `auto` follows `ctx.locale`, and a manual pick is stored in localStorage `dsh-skill-map:language` (the old `dsh-skill-map:description-language` key migrates to it). UI dictionaries cover `zh`, `en`, `ja`, `es`, `fr`, `de`, `ru`, `pt`; any other DSH language falls back to English for UI text.
+- AI copy is read from and written to `$DSH_HOME/skill-map/summaries.auto.<lang>.json`; the legacy `summaries.auto.json` is treated as Chinese, and legacy `descriptions.<lang>.json` only acts as a detail fallback. A missing current-language row shows the `data-dsh-part="copy-missing"` bar and waits for the user to run sync; it does not call the model automatically.
+- User category names and workspace names are never translated. Seed categories, default workspace names, and AI-created or AI-renamed groups follow the active language. `sync` and `workspaces/auto` accept a BCP 47 `language` field (default `zh`; malformed values return 400).
 
 </details>
 
@@ -112,11 +123,11 @@ Config, routes, security rules and development commands are folded below.
 
 | Route | Method | Meaning |
 | --- | --- | --- |
-| `/api/dsh-skill-map/list` | GET | Every skill, plus each workspace with its resolved categories, unassigned skills, scope rules and unread changes. |
+| `/api/dsh-skill-map/list` | GET | Every skill, plus each workspace with its resolved categories, unassigned skills, scope rules, unread changes and per-language generated summaries. |
 | `/api/dsh-skill-map/save` | POST | Writes the whole workspace document, including scope rules and notice read state. |
-| `/api/dsh-skill-map/workspaces/auto` | POST | Sends in-scope skills, descriptions, origins and a natural-language request to the model, which returns editing operations. The host only allows edits to in-scope skills and keeps out-of-scope placements intact unless their category is deleted. |
+| `/api/dsh-skill-map/workspaces/auto` | POST | Sends in-scope skills, descriptions, origins, the active `language` and a natural-language request to the model, which returns editing operations. The host only allows edits to in-scope skills and keeps out-of-scope placements intact unless their category is deleted. |
 | `/api/dsh-skill-map/health` | GET | Health check carrying skill and workspace counts. |
-| `/api/dsh-skill-map/sync` | POST | Asks the model for missing and changed descriptions. |
+| `/api/dsh-skill-map/sync` | POST | Asks the model for missing and changed descriptions in the requested `language` (BCP 47, default `zh`). |
 | `/api/dsh-skill-map/source` | GET | On-demand raw `SKILL.md` source for one skill (`name`, optional `cwd`), used by the detail drawer's Source tab. |
 
 </details>

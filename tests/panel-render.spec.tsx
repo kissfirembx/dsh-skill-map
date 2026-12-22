@@ -2,6 +2,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { COPY_TIP_DISMISSED_KEY, EXPANDED_CATEGORIES_KEY, SkillMapPanel, UNASSIGNED } from '../src/client/SkillMapPanel.tsx'
+import { setPreferredLanguage } from '../src/client/panel-helpers.ts'
 import type { SkillMapApi } from '../src/client/api.ts'
 import type { MapPayload, MapWorkspace } from '../src/core/payload.ts'
 
@@ -112,6 +113,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(async () => { root.unmount() })
+  setPreferredLanguage('auto')
   container.remove()
 })
 
@@ -179,7 +181,7 @@ describe('SkillMapPanel workspaces', () => {
     await click(button('开始整理'))
     await flush()
     expect(api.save).toHaveBeenCalled()
-    expect(api.auto).toHaveBeenCalledWith('w1', { instruction: '把 alpha 移到乙类' })
+    expect(api.auto).toHaveBeenCalledWith('w1', { instruction: '把 alpha 移到乙类', language: 'zh' })
   })
 
   it('asks for an instruction instead of spending a call on an empty request', async () => {
@@ -196,7 +198,7 @@ describe('SkillMapPanel workspaces', () => {
     await mount(api)
     await click(button('AI 先分一版'))
     await flush()
-    expect(api.auto).toHaveBeenCalledWith(undefined, {})
+    expect(api.auto).toHaveBeenCalledWith(undefined, { language: 'zh' })
   })
 
   it('opens the panel contents sheet, edits in a draft and saves on demand', async () => {
@@ -381,6 +383,32 @@ describe('SkillMapPanel workspaces', () => {
     await click(button('取消'))
     expect(container.querySelector('[data-dsh-part="search-row"]')).toBeNull()
     expect(container.querySelector('[data-skill="alpha"]')).not.toBeNull()
+  })
+
+  it('switches the whole plugin and skill copy to the picked language', async () => {
+    seedExpanded(['c1', UNASSIGNED])
+    const data = payload([workspace('w1', '我的分类', '甲类')])
+    data.localizedSummaries = {
+      en: { alpha: { brief: 'English line', detail: 'English detail' } },
+    }
+    const api = fakeApi(data)
+    ;(api.sync as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ok: true, language: 'en', total: 2, targets: 1, updated: 1, failed: 0,
+    })
+    await mount(api)
+    await click(container.querySelector('[data-open-switch]') as HTMLButtonElement)
+    const select = container.querySelector('[data-dsh-part="language"]') as HTMLSelectElement
+    expect(select).not.toBeNull()
+    await act(async () => {
+      select.value = 'en'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(container.textContent).toContain('New category')
+    expect(container.querySelector('[data-skill="alpha"]')?.textContent).toContain('English line')
+    expect(container.querySelector('[data-dsh-part="copy-missing"]')?.textContent).toContain('1 skills')
+    await click(button('Write with AI'))
+    await flush()
+    expect(api.sync).toHaveBeenCalledWith('en')
   })
 
   it('exposes the overflow menu actions and deletes the current panel with confirmation', async () => {

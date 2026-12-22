@@ -19,13 +19,23 @@
  * kept beside the map file can be selected inside the panel switcher.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { SkillMapApi } from './api.ts'
-import type { CopyCoverage, DescriptionTranslations, MapPayload, MapWorkspace, SaveRequest, ScopeRule, ScopeRuleKind, SkillOrigin, WorkspaceNoticeState, WorkspaceScope } from '../core/payload.ts'
+import type { CopyCoverage, DescriptionTranslations, LocalizedSummaries, MapPayload, MapWorkspace, SaveRequest, ScopeRule, ScopeRuleKind, SkillOrigin, SkillSummaryEntry, WorkspaceNoticeState, WorkspaceScope } from '../core/payload.ts'
+import { AUTO_LANGUAGE, SUPPORTED_LANGUAGE_IDS, languageBase } from '../core/language.ts'
 import { MAX_WORKSPACES } from '../core/payload.ts'
 import { countRuleHits, managedSkills, normalizeRule, ruleMatches } from '../core/scope.ts'
 import type { ScopeSkill } from '../core/scope.ts'
-import { originLabel, tt } from './panel-helpers.ts'
+import {
+  getEffectiveLanguage,
+  getLanguageVersion,
+  getPreferredLanguage,
+  languageLabel,
+  originLabel,
+  setPreferredLanguage,
+  subscribeLanguage,
+  tt,
+} from './panel-helpers.ts'
 import type { SkillMapKey } from './locales.ts'
 import css from './skill-map-panel.module.css'
 
@@ -54,7 +64,9 @@ interface LocalMap {
   origins: Record<string, SkillOrigin>
   /** Coverage of the hand-written copy, as the host last computed it. */
   copy: CopyCoverage
-  /** Translations by language tag, when the user keeps cache files. */
+  /** Per-language generated brief/detail copy. */
+  localizedSummaries?: LocalizedSummaries
+  /** Legacy translated descriptions by language tag. */
   translations: DescriptionTranslations
   total: number
   mapPath: string
@@ -76,32 +88,26 @@ const SAVE_DELAY_MS = 400
 /** How long a copy confirmation stays on screen. */
 const NOTICE_MS = 2600
 
-/** Language value meaning "the description the skill's own SKILL.md carries". */
-export const SOURCE_LANGUAGE = 'source'
+/** Language value meaning "follow the DSH UI language". */
+export const AUTO_LANGUAGE_VALUE = AUTO_LANGUAGE
 
-/** localStorage key holding the description-language choice. */
-export const LANGUAGE_STORAGE_KEY = 'dsh-skill-map:description-language'
+/** Deleted legacy constant kept as an alias for callers that still import it. */
+export const SOURCE_LANGUAGE = AUTO_LANGUAGE
+
+/** localStorage key holding the single language choice. */
+export const LANGUAGE_STORAGE_KEY = 'dsh-skill-map:language'
 
 /** localStorage key holding the workspace the panel opens on. */
 export const WORKSPACE_STORAGE_KEY = 'dsh-skill-map:active-workspace'
 
-/** The stored language choice, or the source language when storage is unusable. */
+/** The stored language choice, or follow-DSH when storage is unusable. */
 export function readStoredLanguage(): string {
-  try {
-    const value = typeof localStorage !== 'undefined' ? localStorage.getItem(LANGUAGE_STORAGE_KEY) : null
-    return value !== null && value !== '' ? value : SOURCE_LANGUAGE
-  } catch {
-    return SOURCE_LANGUAGE
-  }
+  return getPreferredLanguage()
 }
 
-/** Persist the language choice; a storage failure still leaves the session choice. */
+/** Persist a language choice. */
 export function storeLanguage(language: string): void {
-  try {
-    if (typeof localStorage !== 'undefined') localStorage.setItem(LANGUAGE_STORAGE_KEY, language)
-  } catch {
-    // Private mode or a hostile storage: the in-memory choice still applies.
-  }
+  setPreferredLanguage(language)
 }
 
 /** The workspace the panel last opened, or undefined when it has no preference. */
@@ -120,16 +126,6 @@ export function storeWorkspace(id: string): void {
     if (typeof localStorage !== 'undefined') localStorage.setItem(WORKSPACE_STORAGE_KEY, id)
   } catch {
     // Private mode or a hostile storage: the in-memory choice still applies.
-  }
-}
-
-/** Human name of a language tag, falling back to the tag itself. */
-export function languageLabel(tag: string): string {
-  try {
-    const ui = typeof navigator !== 'undefined' && navigator.language !== '' ? navigator.language : 'en'
-    return new Intl.DisplayNames([ui], { type: 'language' }).of(tag) ?? tag
-  } catch {
-    return tag
   }
 }
 
@@ -176,6 +172,7 @@ function toLocal(payload: MapPayload): LocalMap {
     summaries: { ...payload.summaries },
     origins: { ...payload.origins },
     copy: payload.copy ?? { missing: [], stale: [], changed: [], fingerprints: {} },
+    localizedSummaries: { ...payload.localizedSummaries },
     translations: { ...payload.translations },
     total: payload.total,
     mapPath: payload.mapPath,
@@ -1154,7 +1151,9 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
   const [quickCat, setQuickCat] = useState('')
   const [overId, setOverId] = useState<string | undefined>(undefined)
   const [draggingSkill, setDraggingSkill] = useState<string | undefined>(undefined)
-  const [language, setLanguage] = useState<string>(readStoredLanguage)
+  useSyncExternalStore(subscribeLanguage, getLanguageVersion, getLanguageVersion)
+  const language = getEffectiveLanguage()
+  const preferredLanguage = getPreferredLanguage()
   const [scopeOpen, setScopeOpen] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
   const [aiDraft, setAiDraft] = useState('')
@@ -1305,38 +1304,62 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
     setExpandedStore((current) => ({ ...current, [activeWorkspaceId]: ids }))
   }, [activeWorkspaceId])
 
-  /** The detailed description in the chosen language, else the source text. */
-  const describe = useCallback((name: string): string | undefined => {
+  /** Localized copy rows for the active language, when any generated copy exists. */
+  const localizedRows = useMemo((): Record<string, SkillSummaryEntry> | undefined => {
     if (map === undefined) return undefined
-    if (language !== SOURCE_LANGUAGE) {
-      const translated = map.translations[language]?.[name]
-      if (translated !== undefined && translated !== '') return translated
-    }
-    return map.descriptions[name]
+    const rows = map.localizedSummaries ?? {}
+    const exact = Object.keys(rows).find((key) => key.toLowerCase() === language.toLowerCase())
+    if (exact !== undefined) return rows[exact]
+    const base = languageBase(language)
+    const near = Object.keys(rows).find((key) => languageBase(key) === base)
+    return near === undefined ? undefined : rows[near]
   }, [map, language])
 
-  /** The one-sentence summary for a row. */
-  const summaryOf = useCallback((name: string): string | undefined => map?.summaries[name], [map])
+  const isChinese = languageBase(language) === 'zh'
 
-  const languages = useMemo(() => (map === undefined ? [] : Object.keys(map.translations).sort()), [map])
+  /** Whether the hand-written file covers this skill. */
+  const handCovered = useCallback((name: string): boolean => {
+    if (map === undefined) return false
+    return !map.copy.missing.includes(name)
+  }, [map])
 
-  useEffect(() => {
-    if (language !== SOURCE_LANGUAGE && map !== undefined && map.translations[language] === undefined) {
-      setLanguage(SOURCE_LANGUAGE)
-    }
-  }, [language, map])
+  /** The detailed description in the active language, else the source text. */
+  const describe = useCallback((name: string): string | undefined => {
+    if (map === undefined) return undefined
+    if (isChinese && handCovered(name)) return map.descriptions[name]
+    const entry = localizedRows?.[name]
+    if (entry?.detail !== undefined && entry.detail !== '') return entry.detail
+    const legacy = map.translations[language]?.[name]
+      ?? map.translations[languageBase(language)]?.[name]
+    if (legacy !== undefined && legacy !== '') return legacy
+    return map.descriptions[name]
+  }, [map, language, localizedRows, isChinese, handCovered])
 
-  const chooseLanguage = useCallback((next: string): void => {
-    storeLanguage(next)
-    setLanguage(next)
-  }, [])
+  /** The one-sentence summary for a row in the active language. */
+  const summaryOf = useCallback((name: string): string | undefined => {
+    if (map === undefined) return undefined
+    if (isChinese && handCovered(name)) return map.summaries[name]
+    const entry = localizedRows?.[name]
+    if (entry?.brief !== undefined && entry.brief !== '') return entry.brief
+    return map.summaries[name]
+  }, [map, localizedRows, isChinese, handCovered])
+
+  /** Skills still lacking both copy lines in the active language. */
+  const missingCopyCount = useMemo(() => {
+    if (map === undefined) return 0
+    return map.skills.filter((name) => {
+      if (isChinese && handCovered(name)) return false
+      const entry = localizedRows?.[name]
+      return !(entry?.brief !== undefined && entry.brief !== '' && entry.detail !== undefined && entry.detail !== '')
+    }).length
+  }, [map, localizedRows, isChinese, handCovered])
 
   const matches = useCallback((name: string): boolean => {
     if (trimmed === '') return true
     const repo = map?.origins[name]?.repo ?? ''
-    const hay = `${name} ${map?.summaries[name] ?? ''} ${describe(name) ?? ''} ${repo}`.toLowerCase()
+    const hay = `${name} ${summaryOf(name) ?? ''} ${describe(name) ?? ''} ${repo}`.toLowerCase()
     return hay.includes(trimmed)
-  }, [map, trimmed, describe])
+  }, [map, trimmed, summaryOf, describe])
 
   const visible = useMemo(() => {
     if (active === undefined) return []
@@ -1521,7 +1544,10 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
     setClassifying(true)
     setNotice(undefined)
     void api.save(toRequest(map))
-      .then(() => api.auto(workspaceId, request === '' ? {} : { instruction: request }))
+      .then(() => api.auto(workspaceId, {
+        ...(request === '' ? {} : { instruction: request }),
+        language,
+      }))
       .then(async (result) => {
         const payload = await api.list()
         adopt(payload, result.workspaceId)
@@ -1552,14 +1578,14 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
         })
       })
       .finally(() => { setClassifying(false) })
-  }, [adopt, api, classifying, map])
+  }, [adopt, api, classifying, map, language])
 
   const runSync = useCallback((): void => {
     if (syncing) return
     setSyncing(true)
     setMenuOpen(false)
     setNotice(undefined)
-    void api.sync()
+    void api.sync(language)
       .then(async (result) => {
         const payload = await api.list()
         adopt(payload, activeId)
@@ -1581,7 +1607,7 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
         })
       })
       .finally(() => { setSyncing(false) })
-  }, [adopt, activeId, api, syncing])
+  }, [adopt, activeId, api, syncing, language])
 
   const dismissCopyTip = useCallback((): void => {
     setCopyTipDismissed(true)
@@ -2028,6 +2054,15 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
         </div>
       )}
 
+      {missingCopyCount > 0 && (
+        <div className={css.copyMissing} data-dsh-part="copy-missing">
+          <span className={css.cmText}>{tt('copy.missingLanguage', { count: missingCopyCount })}</span>
+          <button type="button" className={css.cmBtn} disabled={syncing} onClick={runSync}>
+            {syncing ? tt('copy.filling') : tt('copy.fill')}
+          </button>
+        </div>
+      )}
+
       <main
         className={css.content}
         data-dsh-part="list"
@@ -2367,25 +2402,22 @@ export function SkillMapPanel({ api }: SkillMapPanelProps): React.JSX.Element {
             <PlusIcon />
             {tt('workspace.add')}
           </button>
-          {languages.length > 0 && (
-            <>
-              <div className={css.popSep} />
-              <label className={css.langRow}>
-                <span>{tt('desc.language')}</span>
-                <select
-                  className={css.langSelect}
-                  aria-label={tt('desc.language')}
-                  value={language}
-                  onChange={(event) => { chooseLanguage(event.target.value) }}
-                >
-                  <option value={SOURCE_LANGUAGE}>{tt('desc.source')}</option>
-                  {languages.map((tag) => (
-                    <option key={tag} value={tag}>{languageLabel(tag)}</option>
-                  ))}
-                </select>
-              </label>
-            </>
-          )}
+          <div className={css.popSep} />
+          <label className={css.langRow}>
+            <span>{tt('language.label')}</span>
+            <select
+              className={css.langSelect}
+              data-dsh-part="language"
+              aria-label={tt('language.label')}
+              value={preferredLanguage}
+              onChange={(event) => { setPreferredLanguage(event.target.value) }}
+            >
+              <option value={AUTO_LANGUAGE}>{tt('language.auto')}</option>
+              {SUPPORTED_LANGUAGE_IDS.map((tag) => (
+                <option key={tag} value={tag}>{languageLabel(tag)}</option>
+              ))}
+            </select>
+          </label>
         </div>
       )}
 

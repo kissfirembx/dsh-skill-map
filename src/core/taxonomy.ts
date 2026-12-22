@@ -6,11 +6,12 @@
  * add, delete, reorder). The map therefore never needs a code change to follow
  * how the user actually thinks about their library.
  *
- * Names are deliberately plain and short. A group is a purpose or a service the
- * user actually works with ("飞书", "Obsidian", "办公文件"), not an abstract
- * method ("问题澄清", "方案拷问"). All commands that operate one service belong
- * to that service's group, even when they do different things.
+ * Names are deliberately plain and short, and carry translations for the
+ * languages DSH ships: only the built-in fallback follows the UI language; a
+ * user's existing category names are never rewritten on a language switch.
  */
+
+import { resolveSupportedLanguage, type SupportedLanguage } from './language.ts'
 
 /** One seeded category. */
 export interface SeedCategory {
@@ -24,7 +25,26 @@ export interface SeedEntry {
   category: string
 }
 
-/** Seeded categories in display order. */
+/** One row of category names across the shipped languages. */
+const CATEGORY_NAMES: Record<string, Record<SupportedLanguage, string>> = {
+  S0: { zh: '飞书', en: 'Feishu', ja: 'Feishu', es: 'Feishu', fr: 'Feishu', de: 'Feishu', ru: 'Feishu', pt: 'Feishu' },
+  S1: { zh: 'Obsidian', en: 'Obsidian', ja: 'Obsidian', es: 'Obsidian', fr: 'Obsidian', de: 'Obsidian', ru: 'Obsidian', pt: 'Obsidian' },
+  S2: { zh: '办公文件', en: 'Office files', ja: 'オフィス文書', es: 'Archivos de oficina', fr: 'Fichiers bureautiques', de: 'Office-Dateien', ru: 'Офисные файлы', pt: 'Arquivos de escritório' },
+  S3: { zh: '扫描和翻译', en: 'Scan & translate', ja: 'スキャンと翻訳', es: 'Escanear y traducir', fr: 'Scanner et traduire', de: 'Scannen & übersetzen', ru: 'Сканирование и перевод', pt: 'Digitalizar e traduzir' },
+  S4: { zh: '查资料', en: 'Research', ja: '調べる', es: 'Investigar', fr: 'Rechercher', de: 'Recherchieren', ru: 'Поиск информации', pt: 'Pesquisar' },
+  S5: { zh: '想清楚', en: 'Think it through', ja: '考える', es: 'Pensar claro', fr: 'Réfléchir', de: 'Klar denken', ru: 'Обдумать', pt: 'Pensar bem' },
+  S6: { zh: '写文章', en: 'Writing', ja: '文章を書く', es: 'Escribir', fr: 'Écrire', de: 'Schreiben', ru: 'Написать текст', pt: 'Escrever' },
+  S7: { zh: '检查文章', en: 'Review writing', ja: '文章を確認', es: 'Revisar textos', fr: 'Relire', de: 'Texte prüfen', ru: 'Проверить текст', pt: 'Revisar texto' },
+  S8: { zh: '做图和视频', en: 'Images & video', ja: '画像と動画', es: 'Imagen y vídeo', fr: 'Images et vidéo', de: 'Bilder & Videos', ru: 'Изображения и видео', pt: 'Imagens e vídeo' },
+  S9: { zh: '做项目', en: 'Projects', ja: 'プロジェクト', es: 'Proyectos', fr: 'Projets', de: 'Projekte', ru: 'Проекты', pt: 'Projetos' },
+  S10: { zh: '派活', en: 'Delegating', ja: '仕事を頼む', es: 'Delegar', fr: 'Déléguer', de: 'Delegieren', ru: 'Поручения', pt: 'Delegar' },
+  S11: { zh: '学东西', en: 'Learning', ja: '学ぶ', es: 'Aprender', fr: 'Apprendre', de: 'Lernen', ru: 'Обучение', pt: 'Aprender' },
+  S12: { zh: '电脑和网页', en: 'Computer & web', ja: 'パソコンとウェブ', es: 'Ordenador y web', fr: 'Ordinateur et web', de: 'Computer & Web', ru: 'Компьютер и веб', pt: 'Computador e web' },
+  S13: { zh: '管 Skill', en: 'Manage skills', ja: 'Skill 管理', es: 'Gestionar skills', fr: 'Gérer les skills', de: 'Skills verwalten', ru: 'Управление навыками', pt: 'Gerenciar skills' },
+  S14: { zh: '记录和存档', en: 'Notes & archive', ja: '記録と保存', es: 'Notas y archivo', fr: 'Notes et archives', de: 'Notizen & Archiv', ru: 'Заметки и архив', pt: 'Notas e arquivo' },
+}
+
+/** Seeded categories in display order (Chinese names, the legacy default). */
 export const SEED_CATEGORIES: SeedCategory[] = [
   { id: 'S0', name: '飞书' },
   { id: 'S1', name: 'Obsidian' },
@@ -42,6 +62,15 @@ export const SEED_CATEGORIES: SeedCategory[] = [
   { id: 'S13', name: '管 Skill' },
   { id: 'S14', name: '记录和存档' },
 ]
+
+/** Seeded categories in one language (unsupported languages fall back to English). */
+export function seedCategories(language = 'zh'): SeedCategory[] {
+  const lang = resolveSupportedLanguage(language)
+  return SEED_CATEGORIES.map((category) => ({
+    id: category.id,
+    name: CATEGORY_NAMES[category.id]?.[lang] ?? category.name,
+  }))
+}
 
 /** Seeded placements: which category each known skill starts in. */
 export const SEED_ENTRIES: SeedEntry[] = [

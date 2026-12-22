@@ -177,6 +177,9 @@ export type DescriptionRow = Record<string, string>
 /** Translated descriptions keyed by language tag, e.g. `{ zh: { … } }`. */
 export type DescriptionTranslations = Record<string, DescriptionRow>
 
+/** Machine-written skill copy keyed by language, then skill name. */
+export type LocalizedSummaries = Record<string, Record<string, SkillSummaryEntry>>
+
 /** List payload served by /api/dsh-skill-map/list. */
 export interface MapPayload {
   cwd: string
@@ -218,10 +221,15 @@ export interface MapPayload {
    */
   copy?: CopyCoverage
   /**
-   * The same descriptions in other languages, read from the user's cache files
-   * `<dshHome>/skill-map/descriptions.<lang>.json`. The panel picks one by its
-   * language setting; a skill missing from a language falls back to
-   * `descriptions`. Absent when no cache file exists.
+   * Per-language generated copy, from `<dshHome>/skill-map/summaries.auto.<lang>.json`
+   * (plus the legacy `summaries.auto.json` as Chinese). The panel reads both the
+   * brief and the detail from the active language and falls back to the
+   * source-language copy above when a row is missing.
+   */
+  localizedSummaries?: LocalizedSummaries
+  /**
+   * Legacy translated descriptions, read from `<dshHome>/skill-map/descriptions.<lang>.json`.
+   * Used only as a detail fallback when a language has no generated detail row.
    */
   translations?: DescriptionTranslations
   /** Absolute path of the user map file (the workspace document). */
@@ -321,6 +329,8 @@ export interface AutoRequest {
   workspaceId?: string
   /** Free-form request the user typed; empty means the first-run sort. */
   instruction?: string
+  /** Active UI language; new categories and AI text follow it. */
+  language?: string
 }
 
 /** Result of /api/dsh-skill-map/workspaces/auto. */

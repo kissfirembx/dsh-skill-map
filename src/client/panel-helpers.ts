@@ -1,35 +1,119 @@
 /**
- * Shared panel helpers: the active-dictionary pick (document-language based)
- * and the tiny {name} interpolator. All copy stays in locales.ts.
+ * Shared panel helpers: the active language setting, dictionary lookup and the
+ * tiny {name} interpolator. All copy stays in locales.ts.
  */
-import { en, zh, type SkillMapKey } from './locales.ts'
+import {
+  AUTO_LANGUAGE,
+  LANGUAGE_LABELS,
+  LANGUAGE_TAG_PATTERN,
+  languageBase,
+  resolveSupportedLanguage,
+  type SupportedLanguage,
+} from '../core/language.ts'
+import { DICTIONARIES, en, type SkillMapKey } from './locales.ts'
 import type { SkillOrigin } from '../core/payload.ts'
 
 /** Template values accepted by the interpolator. */
 export type TranslateValues = Record<string, string | number>
 
-/** Active dictionary, picked by the document language at call time. */
-export function dictionary(): Record<string, string> {
-  const lang = typeof document !== 'undefined' ? document.documentElement.lang : 'zh'
-  return lang.toLowerCase().startsWith('en') ? { ...en } : { ...zh }
+/** localStorage key holding the plugin's single language setting. */
+export const LANGUAGE_STORAGE_KEY = 'dsh-skill-map:language'
+
+/** Pre-0.6 key kept only for a one-time migration. */
+const LEGACY_LANGUAGE_STORAGE_KEY = 'dsh-skill-map:description-language'
+
+function readStoredPreference(): string {
+  try {
+    if (typeof localStorage === 'undefined') return AUTO_LANGUAGE
+    const stored = localStorage.getItem(LANGUAGE_STORAGE_KEY)
+    if (stored !== null && (stored === AUTO_LANGUAGE || LANGUAGE_TAG_PATTERN.test(stored))) return stored
+    const legacy = localStorage.getItem(LEGACY_LANGUAGE_STORAGE_KEY)
+    if (legacy === 'source') return AUTO_LANGUAGE
+    if (legacy !== null && LANGUAGE_TAG_PATTERN.test(legacy)) return legacy
+  } catch {
+    // Private mode or hostile storage: follow DSH for the session.
+  }
+  return AUTO_LANGUAGE
 }
 
-/**
- * SDK translate seat wired by the browser apply() once ctx.locale is bound
- * (setRuntimeTranslate): reads the ACTIVE locale at call time, so plain-DOM
- * surfaces follow a runtime language switch. The document-language pick stays
- * as the unwired fallback (locale service absent, module-scope early callers).
- */
-let runtimeT: ((key: SkillMapKey, values?: TranslateValues) => string) | undefined
+let preferredLanguage: string = readStoredPreference()
+let runtimeLocale: string = typeof document !== 'undefined' && document.documentElement.lang !== ''
+  ? document.documentElement.lang
+  : 'zh'
+let languageVersion = 0
+const languageListeners = new Set<() => void>()
 
-/** Wire the SDK translate seat; pass undefined to restore the document-language pick. */
-export function setRuntimeTranslate(t: ((key: SkillMapKey, values?: TranslateValues) => string) | undefined): void {
-  runtimeT = t
+function notifyLanguage(): void {
+  languageVersion += 1
+  for (const listener of [...languageListeners]) listener()
+}
+
+/** Subscribe to language changes (DSH locale or plugin picker). */
+export function subscribeLanguage(listener: () => void): () => void {
+  languageListeners.add(listener)
+  return () => { languageListeners.delete(listener) }
+}
+
+/** Monotonic counter usable with useSyncExternalStore. */
+export function getLanguageVersion(): number {
+  return languageVersion
+}
+
+/** Track the DSH locale (called by the browser apply and locale subscription). */
+export function setRuntimeLocale(locale: string): void {
+  if (locale === runtimeLocale) return
+  runtimeLocale = locale
+  notifyLanguage()
+}
+
+/** The plugin's own choice: `auto` or a pinned language tag. */
+export function getPreferredLanguage(): string {
+  return preferredLanguage
+}
+
+/** Persist and apply a plugin language choice. */
+export function setPreferredLanguage(next: string): void {
+  const normalized = next === AUTO_LANGUAGE
+    ? AUTO_LANGUAGE
+    : LANGUAGE_TAG_PATTERN.test(next) ? next : AUTO_LANGUAGE
+  if (normalized === preferredLanguage) return
+  preferredLanguage = normalized
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(LANGUAGE_STORAGE_KEY, normalized)
+  } catch {
+    // The in-memory choice still applies.
+  }
+  notifyLanguage()
+}
+
+/** The concrete language used for UI copy and skill copy right now. */
+export function getEffectiveLanguage(): string {
+  if (preferredLanguage !== AUTO_LANGUAGE) return preferredLanguage
+  return runtimeLocale
+}
+
+/** Current dictionary with English fallback for partially translated languages. */
+export function dictionary(language = getEffectiveLanguage()): Record<string, string> {
+  const supported: SupportedLanguage = resolveSupportedLanguage(language)
+  return { ...en, ...DICTIONARIES[supported] }
+}
+
+/** Native display label for a language tag. */
+export function languageLabel(tag: string): string {
+  const supported = resolveSupportedLanguage(tag)
+  if ((Object.keys(LANGUAGE_LABELS) as string[]).includes(languageBase(tag))) {
+    return LANGUAGE_LABELS[supported]
+  }
+  try {
+    const ui = typeof navigator !== 'undefined' && navigator.language !== '' ? navigator.language : 'en'
+    return new Intl.DisplayNames([ui], { type: 'language' }).of(tag) ?? tag
+  } catch {
+    return tag
+  }
 }
 
 /** Translate a key with optional {name} template params (current language). */
 export function tt(key: SkillMapKey, values?: TranslateValues): string {
-  if (runtimeT !== undefined) return runtimeT(key, values)
   let text: string = dictionary()[key] ?? key
   if (values !== undefined) {
     for (const [name, value] of Object.entries(values)) {

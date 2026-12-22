@@ -10,6 +10,7 @@ import {
   MISSING_DESCRIPTION,
   type CopyCoverage,
   type DescriptionTranslations,
+  type LocalizedSummaries,
   type MapCategory,
   type MapPayload,
   type MapState,
@@ -23,7 +24,7 @@ import {
 } from './payload.ts'
 import { fingerprint } from './fingerprint.ts'
 import { summarize } from './summary.ts'
-import { SEED_CATEGORIES, SEED_ENTRIES } from './taxonomy.ts'
+import { SEED_ENTRIES, seedCategories } from './taxonomy.ts'
 import { hasScopeRules, managedSkills, type ScopeSkill } from './scope.ts'
 
 /**
@@ -32,12 +33,12 @@ import { hasScopeRules, managedSkills, type ScopeSkill } from './scope.ts'
  * a file no longer seeds itself, so the user confirms the first workspace.
  * @returns a new map state (never shared with the seed tables).
  */
-export function seedMapState(): MapState {
+export function seedMapState(language = 'zh'): MapState {
   const assignments: Record<string, string> = {}
   for (const entry of SEED_ENTRIES) assignments[entry.skill] = entry.category
   return {
     version: MAP_VERSION,
-    categories: SEED_CATEGORIES.map((category) => ({ ...category })),
+    categories: seedCategories(language).map((category) => ({ ...category })),
     assignments,
   }
 }
@@ -158,6 +159,8 @@ export interface AssembleMapInput {
   overrides?: Record<string, SkillSummaryEntry>
   /** Translated descriptions by language; omitted or empty when none exist. */
   translations?: DescriptionTranslations
+  /** Generated per-language copy; omitted or empty when none exist. */
+  localizedSummaries?: LocalizedSummaries
 }
 
 /**
@@ -279,6 +282,9 @@ export function assembleMap(input: AssembleMapInput): MapPayload {
       ? { copy: { missing, stale, changed, fingerprints } }
       : {}),
     ...(Object.keys(input.translations ?? {}).length > 0 ? { translations: input.translations } : {}),
+    ...(Object.keys(input.localizedSummaries ?? {}).length > 0
+      ? { localizedSummaries: input.localizedSummaries }
+      : {}),
     mapPath: input.mapPath,
   }
 }

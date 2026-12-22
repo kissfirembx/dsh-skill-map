@@ -287,6 +287,16 @@ describe('AI workspace editor', () => {
     expect(Object.keys(workspace.assignments).sort()).toEqual(['dbs', 'pdf'])
   })
 
+  it('seeds a fresh workspace in the requested language', async () => {
+    const { routes, dshHome } = await fixture(undefined, ['dbs', 'pdf'])
+    const { status, body } = await auto(routes, { language: 'en' })
+    expect(status).toBe(200)
+    expect(body).toMatchObject({ source: 'seed', name: 'Categories', changed: true, moved: 2 })
+    const workspace = await stored(dshHome)
+    expect(workspace.categories.map((category) => category.name)).toContain('Manage skills')
+    expect(workspace.categories.map((category) => category.name)).toContain('Office files')
+  })
+
   it('falls back to the built-in table when the first-run model returns nothing', async () => {
     const script = llmScript(['', ''])
     const { routes } = await fixture(script.llm, ['dbs', 'pdf'])

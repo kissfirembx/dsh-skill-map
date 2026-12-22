@@ -18,6 +18,15 @@ DSH 里的 skill 变多以后，光看名字常常想不起它是做什么的。
 - **AI 帮忙整理**：在「AI 整理」里说一句你想怎么分。它只改你当前面板里的 skill，没提到的不会乱动。
 - **状态记得住**：分类默认全部折叠；你展开或折叠过哪些分组，切到别的会话再回来也会保持原样。
 - **看详情**：卡片下面有一句大白话说明；点文档图标能看完整说明和 `SKILL.md` 原文。
+- **用你自己的语言**：面板和 skill 说明默认跟着 DSH 的语言走，也可以在面板里换成别的语言。
+
+## 支持哪些语言
+
+这个面板支持很多种语言，不只是中文和英文。它自带中文、English、日本語、Español、Français、Deutsch、Русский 和 Português 八种语言。默认跟着 DSH 的语言走；也可以在面板切换浮层的底部自己选一种语言。
+
+面板文字和 skill 的一句话说明、详细说明都用同一个语言设置。如果某个 skill 还没有当前语言的说明，面板会先显示原文，并给出一个「让 AI 补写」按钮；你不点，它就不会去叫 AI。
+
+你自己写的分类名和面板名不会被翻译。只有默认的分类、默认的面板名，以及 AI 新建或改名的内容会跟着语言走。如果 DSH 用的是上面八种以外的语言，面板按钮会先用英文显示，AI 写的 skill 说明仍然跟着那个语言走。
 
 ## 怎么安装
 
@@ -77,7 +86,7 @@ dsh plugin --profile web add https://github.com/kissfirembx/dsh-skill-map/releas
 ## 数据放在哪里
 
 - 分类和面板设置放在 `$DSH_HOME/skill-map/map.json`。
-- 简介和一句话说明放在 `$DSH_HOME/skill-map/summaries.json`。
+- 简介和一句话说明放在 `$DSH_HOME/skill-map/summaries.json`；AI 为各语言写的说明放在旁边的 `summaries.auto.<lang>.json`。
 - 插件不会修改你的 skill 文件，只会读取它们。
 
 ## 给工程师看
@@ -90,7 +99,9 @@ dsh plugin --profile web add https://github.com/kissfirembx/dsh-skill-map/releas
 - 装了 `dsh-better-sidebar` 时，它是那个侧栏里的一个页签；没装时，是官方右侧栏（`@deepseek-ai/dsh-client-ui-sidebar-right`）里的页签，第一次加载会自动打开一次。
 - 两个右侧栏都没有运行时，会退到中央面板，并在侧栏面板列表放一个图标，保证总入口可用。
 - 分类、范围规则和提示已读状态都在 `$DSH_HOME/skill-map/map.json`（工作区文档 v4）。文件缺失或损坏时回到「还没有工作区」的空白状态，不会自动写入未确认的分类。
-- 有译文缓存时，面板切换浮层底部会出现描述语言选择，读取 `$DSH_HOME/skill-map/descriptions.<lang>.json`；某个 skill 没有译文就显示原文。
+- 界面和 skill 文案共用同一个语言设置：`auto` 跟随 `ctx.locale`，手动选择存在 localStorage 的 `dsh-skill-map:language`（旧键 `dsh-skill-map:description-language` 会自动迁移）。界面词典覆盖 `zh`、`en`、`ja`、`es`、`fr`、`de`、`ru`、`pt`；其他 DSH 语言的界面文字回退英文。
+- AI 文案读写在 `$DSH_HOME/skill-map/summaries.auto.<lang>.json`；旧的 `summaries.auto.json` 按中文读取，旧的 `descriptions.<lang>.json` 只作为详情回退。当前语言缺少简介时显示 `data-dsh-part="copy-missing"` 提示条，等用户点按钮才触发同步，不自动调用模型。
+- 用户自己的分类名和工作区名永不翻译；种子分类、默认工作区名以及 AI 新建或改名的分组跟随当前语言。`sync` 和 `workspaces/auto` 接受 BCP 47 的 `language` 字段（默认 `zh`，格式错误返回 400）。
 
 </details>
 
@@ -112,11 +123,11 @@ dsh plugin --profile web add https://github.com/kissfirembx/dsh-skill-map/releas
 
 | 路由 | 方法 | 含义 |
 | --- | --- | --- |
-| `/api/dsh-skill-map/list` | GET | 全部 skill，以及每个工作区解析后的分类、未归类、范围规则和未读变更。 |
+| `/api/dsh-skill-map/list` | GET | 全部 skill，以及每个工作区解析后的分类、未归类、范围规则、未读变更和各语言生成简介。 |
 | `/api/dsh-skill-map/save` | POST | 写入整份工作区文档（含范围规则与已读状态）。 |
-| `/api/dsh-skill-map/workspaces/auto` | POST | 把当前工作区范围内的 skill、描述、来源和一句自然语言请求交给模型，模型返回编辑操作；宿主只允许改动范围内的 skill，范围外的归属保持不变（所属分类被删除除外）。 |
+| `/api/dsh-skill-map/workspaces/auto` | POST | 把当前工作区范围内的 skill、描述、来源、当前 `language` 和一句自然语言请求交给模型，模型返回编辑操作；宿主只允许改动范围内的 skill，范围外的归属保持不变（所属分类被删除除外）。 |
 | `/api/dsh-skill-map/health` | GET | 健康检查，带 skill 与工作区数量。 |
-| `/api/dsh-skill-map/sync` | POST | 让模型补写缺失和变更的简介。 |
+| `/api/dsh-skill-map/sync` | POST | 让模型按请求的 `language`（BCP 47，默认 `zh`）补写缺失和变更的简介。 |
 | `/api/dsh-skill-map/source` | GET | 按需读取单个 skill 的 `SKILL.md` 原文（`name`，可选 `cwd`），供详情抽屉的「原文」页使用。 |
 
 </details>

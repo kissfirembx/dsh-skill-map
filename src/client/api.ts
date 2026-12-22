@@ -25,6 +25,8 @@ export interface SkillSourceResponse {
 /** Body of POST /api/dsh-skill-map/sync. */
 export interface SyncResponse {
   ok: true
+  /** Language the copy was generated in. */
+  language?: string
   /** Skills in the inventory the sync pass looked at. */
   total: number
   /** How many of them needed copy (no row at all, or a row whose skill changed). */
@@ -67,9 +69,12 @@ export class SkillMapApi {
     return this.request<HealthPayload>(API.health)
   }
 
-  /** Ask the host to write copy for every skill that needs it. */
-  async sync(): Promise<SyncResponse> {
-    return this.request<SyncResponse>(API.sync, { method: 'POST', body: {} })
+  /** Ask the host to write copy for every skill that needs it in one language. */
+  async sync(language?: string): Promise<SyncResponse> {
+    return this.request<SyncResponse>(API.sync, {
+      method: 'POST',
+      body: language === undefined || language === '' ? {} : { language },
+    })
   }
 
   /** Read one skill's SKILL.md text on demand (the list payload stays small). */
@@ -86,10 +91,11 @@ export class SkillMapApi {
    * skills; rename the workspace), and `instruction` is the user's own request.
    * Empty means the first-run sort for a blank workspace.
    */
-  async auto(workspaceId?: string, options: { instruction?: string } = {}): Promise<AutoResponse> {
+  async auto(workspaceId?: string, options: { instruction?: string; language?: string } = {}): Promise<AutoResponse> {
     const request: AutoRequest = {
       ...(workspaceId === undefined ? {} : { workspaceId }),
       ...(options.instruction === undefined || options.instruction === '' ? {} : { instruction: options.instruction }),
+      ...(options.language === undefined || options.language === '' ? {} : { language: options.language }),
     }
     return this.request<AutoResponse>(API.auto, { method: 'POST', body: request })
   }

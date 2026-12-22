@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SEED_CATEGORIES, SEED_ENTRIES } from '../src/core/taxonomy.ts'
+import { SEED_CATEGORIES, SEED_ENTRIES, seedCategories } from '../src/core/taxonomy.ts'
 
 /**
  * The seed table is the only shipped default. A broken seed (duplicate id,
@@ -31,5 +31,12 @@ describe('seed taxonomy', () => {
     const used = new Set(SEED_ENTRIES.map((entry) => entry.category))
     const empty = SEED_CATEGORIES.filter((category) => !used.has(category.id)).map((category) => category.id)
     expect(empty).toEqual([])
+  })
+
+  it('translates the seed names for the shipped languages', () => {
+    expect(seedCategories('zh')).toEqual(SEED_CATEGORIES)
+    expect(seedCategories('en')[2]?.name).toBe('Office files')
+    expect(seedCategories('ja-JP')[2]?.name).toBe('オフィス文書')
+    expect(seedCategories('xx')[2]?.name).toBe('Office files')
   })
 })

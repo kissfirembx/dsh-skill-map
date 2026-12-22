@@ -1,7 +1,7 @@
 {
   "name": "@kissfire/dsh-skill-map",
-  "description": "DSH skill map: all your loaded skills, sorted into your own categories, in a right-sidebar tab.",
-  "version": "0.5.2",
+  "description": "Sort all your DSH skills into groups, find them fast, and use them in your own language.",
+  "version": "0.6.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/kissfirembx/dsh-skill-map.git"

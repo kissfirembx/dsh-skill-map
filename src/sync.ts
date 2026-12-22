@@ -14,6 +14,7 @@
  */
 
 import { fingerprint } from './core/fingerprint.ts'
+import { languageBase, languageDisplayName } from './core/language.ts'
 import type { SkillSummaryEntry } from './core/payload.ts'
 
 /** Structural face of the harness llm service. */
@@ -66,12 +67,14 @@ export interface SyncOutcome {
 export const SYNC_TIMEOUT_MS = 120_000
 
 /** Longest brief accepted from the model, in characters. */
-const BRIEF_LIMIT = 24
+const BRIEF_LIMIT_ZH = 24
+const BRIEF_LIMIT_OTHER = 72
 
 /** Longest detail accepted, in characters. */
-const DETAIL_LIMIT = 160
+const DETAIL_LIMIT_ZH = 160
+const DETAIL_LIMIT_OTHER = 480
 
-const SYSTEM_PROMPT = [
+const SYSTEM_PROMPT_ZH = [
   '你在给一个 skill 管理面板写中文文案，读者是中文母语者，可能完全不懂技术。',
   '只回复一个 JSON 对象，不要有别的文字、不要用代码块包裹。格式：',
   '{"<skill 名>": {"brief": "...", "detail": "..."}}',
@@ -82,6 +85,22 @@ const SYSTEM_PROMPT = [
   '  不要提「skill」「工具」「插件」这类词，直接说它能帮你干什么。',
   '把你写的每个 skill 名都原样用作 JSON 的键。',
 ].join('\n')
+
+/** The sync instructions for the active language. */
+function systemPrompt(language: string): string {
+  if (languageBase(language) === 'zh') return SYSTEM_PROMPT_ZH
+  const name = languageDisplayName(language)
+  return [
+    `You are writing short copy for a skill management panel. Write everything in ${name} (${language}), for readers who may know nothing about technology.`,
+    'Reply with only one JSON object, no other text and no code fences:',
+    '{"<skill name>": {"brief": "...", "detail": "..."}}',
+    'Write two lines for every skill:',
+    '- brief: one short phrase (at most 8 words), saying what it does. Do not describe when to use it and do not start with "Use this to".',
+    '- detail: 25 to 45 words in plain everyday language for a nine-year-old. Explain what it helps them do.',
+    '  Avoid jargon (OCR, ADR, issue, token, structured, etc.) and do not say "skill", "tool" or "plugin" — just say what it does for you.',
+    'Use each skill name exactly as the JSON key.',
+  ].join('\n')
+}
 
 /** Trim a model-provided field to a single bounded line. */
 function line(value: unknown, limit: number): string | undefined {
@@ -116,15 +135,19 @@ function targetPrompt(targets: readonly SyncTarget[]): string {
 export function readDraft(
   reply: string,
   targets: readonly SyncTarget[],
+  language = 'zh',
 ): Record<string, SkillSummaryEntry> {
   const doc = extractJsonObject(reply)
   if (doc === undefined) return {}
+  const zh = languageBase(language) === 'zh'
+  const briefLimit = zh ? BRIEF_LIMIT_ZH : BRIEF_LIMIT_OTHER
+  const detailLimit = zh ? DETAIL_LIMIT_ZH : DETAIL_LIMIT_OTHER
   const out: Record<string, SkillSummaryEntry> = {}
   for (const target of targets) {
     const value = doc[target.name]
     if (value === null || typeof value !== 'object' || Array.isArray(value)) continue
-    const brief = line((value as { brief?: unknown }).brief, BRIEF_LIMIT)
-    const detail = line((value as { detail?: unknown }).detail, DETAIL_LIMIT)
+    const brief = line((value as { brief?: unknown }).brief, briefLimit)
+    const detail = line((value as { detail?: unknown }).detail, detailLimit)
     if (brief === undefined && detail === undefined) continue
     out[target.name] = {
       ...(brief !== undefined ? { brief } : {}),
@@ -143,6 +166,7 @@ async function requestDraft(options: {
   provider: string
   model: string
   targets: readonly SyncTarget[]
+  language: string
 }): Promise<Record<string, SkillSummaryEntry>> {
   const controller = new AbortController()
   const timer = setTimeout(() => { controller.abort() }, SYNC_TIMEOUT_MS)
@@ -150,7 +174,7 @@ async function requestDraft(options: {
     const stream = await options.llm.stream({
       provider: options.provider,
       model: options.model,
-      system: SYSTEM_PROMPT,
+      system: systemPrompt(options.language),
       messages: [{
         role: 'user',
         content: [{ type: 'text', text: targetPrompt(options.targets) }],
@@ -162,7 +186,7 @@ async function requestDraft(options: {
     for await (const chunk of stream) {
       if (chunk?.type === 'text-delta' && typeof chunk.text === 'string') reply += chunk.text
     }
-    return readDraft(reply, options.targets)
+    return readDraft(reply, options.targets, options.language)
   } finally {
     clearTimeout(timer)
   }
@@ -186,9 +210,11 @@ export async function syncCopy(options: {
   model: string
   existing: Record<string, SkillSummaryEntry>
   live: ReadonlySet<string>
+  /** Active language the new copy is written in. */
+  language?: string
   logger: { warn(error: unknown): void }
 }): Promise<SyncOutcome> {
-  const { targets, llm, provider, model, existing, live } = options
+  const { targets, llm, provider, model, existing, live, language = 'zh' } = options
   if (llm === undefined) throw new Error('the llm service is not available in this profile')
   if (provider === '' || model === '') throw new Error('no model route is configured for the sync action')
 
@@ -202,7 +228,7 @@ export async function syncCopy(options: {
   if (targets.length === 0) return { entries, updated: 0, failed: 0 }
 
   try {
-    const draft = await requestDraft({ llm, provider, model, targets })
+    const draft = await requestDraft({ llm, provider, model, targets, language })
     // An empty answer for a non-empty target list is a failure, not "nothing to
     // do". Reporting it keeps the panel from claiming everything is current while
     // the footer still lists the missing copy.

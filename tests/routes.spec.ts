@@ -142,6 +142,70 @@ describe('skill-map routes', () => {
     expect(captured.status).toBe(405)
   })
 
+  it('keeps legacy auto copy readable as Chinese and serves per-language copy', async () => {
+    const { project, dshHome, routes } = await fixture()
+    await mkdir(join(dshHome, 'skill-map'), { recursive: true })
+    await writeFile(join(dshHome, 'skill-map', 'summaries.auto.json'), JSON.stringify({
+      alpha: { brief: '旧的自动简介', detail: '旧的自动说明。' },
+    }), 'utf8')
+    await writeFile(join(dshHome, 'skill-map', 'summaries.auto.en.json'), JSON.stringify({
+      alpha: { brief: 'Old auto line', detail: 'Old auto detail.' },
+    }), 'utf8')
+    const { body } = await list(routes, project)
+    expect(body.localizedSummaries).toMatchObject({
+      zh: { alpha: { brief: '旧的自动简介' } },
+      en: { alpha: { brief: 'Old auto line' } },
+    })
+  })
+
+  it('writes English copy even when Chinese hand-written copy exists', async () => {
+    const reply = JSON.stringify({
+      alpha: { brief: 'Alpha line', detail: 'Alpha detail.' },
+      zeta: { brief: 'Zeta line', detail: 'Zeta detail.' },
+    })
+    const { project, dshHome, routes } = await fixture(llmReplying(reply))
+    await mkdir(join(dshHome, 'skill-map'), { recursive: true })
+    await writeFile(join(dshHome, 'skill-map', 'summaries.json'), JSON.stringify({
+      alpha: { brief: '甲的一句话', detail: '甲的大白话说明。' },
+    }), 'utf8')
+    const { res, captured } = fakeResponse()
+    await call(routes, ROUTES.sync, fakeRequest({ method: 'POST', url: ROUTES.sync, body: { language: 'en' } }), res)
+    expect(captured.status).toBe(200)
+    expect(captured.body).toMatchObject({ ok: true, language: 'en', total: 2, targets: 2, updated: 2 })
+    const auto = JSON.parse(await readFile(join(dshHome, 'skill-map', 'summaries.auto.en.json'), 'utf8'))
+    expect(auto.alpha.brief).toBe('Alpha line')
+    expect(auto.zeta.detail).toBe('Zeta detail.')
+    const after = await list(routes, project)
+    expect(after.body.localizedSummaries).toMatchObject({ en: { alpha: { brief: 'Alpha line' } } })
+  })
+
+  it('rejects a malformed sync language tag', async () => {
+    const { routes } = await fixture(llmReplying('{}'))
+    const { res, captured } = fakeResponse()
+    await call(routes, ROUTES.sync, fakeRequest({ method: 'POST', url: ROUTES.sync, body: { language: 'not a tag' } }), res)
+    expect(captured.status).toBe(400)
+  })
+
+  it('tells the model which language to write in', async () => {
+    let system = ''
+    const llm: SkillMapRoutesDeps['llm'] = {
+      stream: (options) => {
+        system = options.system ?? ''
+        return (async function* () {
+          yield { type: 'text-delta', text: JSON.stringify({
+            alpha: { brief: 'アルファの一言', detail: 'アルファの説明。' },
+            zeta: { brief: 'ゼータの一言', detail: 'ゼータの説明。' },
+          }) }
+        })()
+      },
+    }
+    const { routes } = await fixture(llm)
+    const { res, captured } = fakeResponse()
+    await call(routes, ROUTES.sync, fakeRequest({ method: 'POST', url: ROUTES.sync, body: { language: 'ja' } }), res)
+    expect(captured.status).toBe(200)
+    expect(system).toContain('日本語')
+  })
+
   it('serves an empty workspace list on a fresh home and writes no file', async () => {
     const { project, dshHome, routes } = await fixture()
     const { status, body } = await list(routes, project)
@@ -198,7 +262,7 @@ describe('skill-map routes', () => {
     expect(captured.status).toBe(200)
     expect(captured.body).toMatchObject({ ok: true, total: 2, targets: 2, updated: 2, failed: 0 })
 
-    const auto = JSON.parse(await readFile(join(dshHome, 'skill-map', 'summaries.auto.json'), 'utf8'))
+    const auto = JSON.parse(await readFile(join(dshHome, 'skill-map', 'summaries.auto.zh.json'), 'utf8'))
     expect(auto.alpha.brief).toBe('甲的话')
     expect(auto.alpha.detail).toBe('甲的大白话说明。')
     // The recorded fingerprint is what keeps the next pass quiet.
@@ -206,7 +270,7 @@ describe('skill-map routes', () => {
 
     // The list route serves them straight away, with no second sync needed.
     const after = await list(routes, project)
-    expect(after.body.summaries).toMatchObject({ alpha: '甲的话' })
+    expect(after.body.localizedSummaries).toMatchObject({ zh: { alpha: { brief: '甲的话' } } })
   })
 
   it('reports a reply that carries no usable copy instead of claiming success', async () => {
@@ -219,7 +283,7 @@ describe('skill-map routes', () => {
     expect(captured.status).toBe(500)
     expect(String((captured.body as { error: string }).error)).toContain('no usable copy')
     // Nothing was written, so the next attempt still sees the same targets.
-    expect(existsSync(join(dshHome, 'skill-map', 'summaries.auto.json'))).toBe(false)
+    expect(existsSync(join(dshHome, 'skill-map', 'summaries.auto.zh.json'))).toBe(false)
   })
 
   it('reports the sync action unavailable when the profile has no llm service', async () => {

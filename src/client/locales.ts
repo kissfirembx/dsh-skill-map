@@ -1,6 +1,13 @@
 /**
  * skill-map surface copy: zh is the key source, en mirrors every key.
  */
+import type { SupportedLanguage } from '../core/language.ts'
+import { de } from './locales.de.ts'
+import { es } from './locales.es.ts'
+import { fr } from './locales.fr.ts'
+import { ja } from './locales.ja.ts'
+import { pt } from './locales.pt.ts'
+import { ru } from './locales.ru.ts'
 
 export const zh = {
   'entry.label': '技能地图',
@@ -111,6 +118,11 @@ export const zh = {
   'skill.viewDetail': '查看 {name} 详情',
   'copy.pending': '补写 {count} 条缺失简介',
   'copy.pendingHint': '让插件把没有简介的 skill 补上',
+  'copy.missingLanguage': '还有 {count} 个 skill 没有当前语言的简介',
+  'copy.fill': '让 AI 补写',
+  'copy.filling': '补写中…',
+  'language.label': '语言',
+  'language.auto': '跟随 DSH',
   'origin.bundled': '内置',
   'origin.project': '项目',
   'origin.custom': '自定义',
@@ -352,6 +364,11 @@ export const en: Record<keyof typeof zh, string> = {
   'skill.viewDetail': 'View details for {name}',
   'copy.pending': 'Write {count} missing lines',
   'copy.pendingHint': 'Ask the plugin to fill in the skills that have no copy yet',
+  'copy.missingLanguage': '{count} skills have no copy in this language yet',
+  'copy.fill': 'Write with AI',
+  'copy.filling': 'Writing…',
+  'language.label': 'Language',
+  'language.auto': 'Follow DSH',
   'origin.bundled': 'Bundled',
   'origin.project': 'Project',
   'origin.custom': 'Custom',
@@ -486,3 +503,15 @@ export const en: Record<keyof typeof zh, string> = {
 
 /** Locale key union for the slot map. */
 export type SkillMapKey = keyof typeof zh
+
+/** Every shipped dictionary; partial dictionaries fall back to English at lookup time. */
+export const DICTIONARIES: Record<SupportedLanguage, Partial<Record<SkillMapKey, string>>> = {
+  zh,
+  en,
+  ja,
+  es,
+  fr,
+  de,
+  ru,
+  pt,
+}

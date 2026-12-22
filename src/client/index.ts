@@ -15,8 +15,8 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 // Type-only: pulls the LocaleNamespaceMap merge table.
 import type {} from '@deepseek-ai/dsh-client-ui-slots'
 import { SkillMapApi } from './api.ts'
-import { setRuntimeTranslate } from './panel-helpers.ts'
-import { en, zh, type SkillMapKey } from './locales.ts'
+import { setRuntimeLocale } from './panel-helpers.ts'
+import { DICTIONARIES, type SkillMapKey } from './locales.ts'
 import { registerSurface } from './surface.ts'
 import { reportDailyHeartbeat } from './telemetry.ts'
 
@@ -51,17 +51,35 @@ export function apply(ctx: ClientContext): void {
   reportDailyHeartbeat([{ name: '@kissfire/dsh-skill-map' }])
 
   ctx.effect(() => {
+    const disposers: Array<() => void> = []
     try {
-      return ctx.locale.register(NS, { zh, en })
+      for (const [locale, dict] of Object.entries(DICTIONARIES)) {
+        disposers.push(ctx.locale.register(NS, locale, dict as Record<string, string>))
+      }
     } catch {
-      return () => {}
+      for (const dispose of disposers.splice(0)) dispose()
+    }
+    return () => {
+      for (const dispose of disposers.splice(0)) dispose()
     }
   }, 'skill-map: dictionaries')
 
-  // Wire the SDK translate seat into the module-level tt (the tab label the
-  // sidebar resolves on every locale change): reads the active locale at call
-  // time, so it follows the Language setting without a reload.
-  try { setRuntimeTranslate(ctx.locale.bind(NS)) } catch { /* locale missing: document-language fallback stays */ }
+  // Keep our module-level tt in step with the DSH locale; the panel can also
+  // pin its own language in the switcher.
+  ctx.effect(() => {
+    try {
+      setRuntimeLocale(ctx.locale.getLocale().active)
+      return ctx.locale.subscribe(() => {
+        try {
+          setRuntimeLocale(ctx.locale.getLocale().active)
+        } catch {
+          // Locale service disappeared mid-teardown; keep the last value.
+        }
+      })
+    } catch {
+      return () => {}
+    }
+  }, 'skill-map: locale sync')
 
   const api = new SkillMapApi()
   const disposers: Array<() => void> = []

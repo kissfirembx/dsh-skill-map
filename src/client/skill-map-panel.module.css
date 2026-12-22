@@ -393,6 +393,50 @@
   background: var(--sm-soft);
 }
 
+.copyMissing {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 12px 6px;
+  padding: 7px 8px 7px 10px;
+  color: var(--sm-text-2);
+  background: var(--sm-accent-soft);
+  border: 1px solid var(--sm-line);
+  border-radius: 8px;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.cmText {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.cmBtn {
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 8px;
+  color: var(--sm-accent-text);
+  background: var(--sm-bg);
+  border: 1px solid var(--sm-line-strong);
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 120ms ease-out;
+}
+
+.cmBtn:hover:not(:disabled) {
+  background: var(--sm-surface);
+}
+
+.cmBtn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 /* ---------- content and categories ---------- */
 
 .content {

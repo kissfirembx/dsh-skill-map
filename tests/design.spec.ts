@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { en, zh } from '../src/client/locales.ts'
+import { DICTIONARIES, en, zh, type SkillMapKey } from '../src/client/locales.ts'
+import { SUPPORTED_LANGUAGE_IDS } from '../src/core/language.ts'
 
 const cssPath = join(process.cwd(), 'src', 'client', 'skill-map-panel.module.css')
 
@@ -42,5 +43,17 @@ describe('quiet workbench design constraints', () => {
 
   it('keeps the zh and en dictionaries aligned', () => {
     expect(Object.keys(en).sort()).toEqual(Object.keys(zh).sort())
+  })
+
+  it('ships complete dictionaries with the same placeholders for every DSH language', () => {
+    const keys = Object.keys(zh).sort() as SkillMapKey[]
+    const placeholders = (text: string): string[] => [...text.matchAll(/\{[a-zA-Z]+\}/g)].map((match) => match[0]).sort()
+    for (const language of SUPPORTED_LANGUAGE_IDS) {
+      const dict = DICTIONARIES[language]
+      expect(Object.keys(dict).sort()).toEqual(keys)
+      for (const key of keys) {
+        expect(placeholders(dict[key] ?? '')).toEqual(placeholders(zh[key]))
+      }
+    }
   })
 })

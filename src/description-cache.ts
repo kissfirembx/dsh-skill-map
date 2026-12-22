@@ -11,10 +11,10 @@
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DescriptionTranslations } from './core/payload.ts'
+import { LANGUAGE_TAG_PATTERN } from './core/language.ts'
 import { SKILL_NAME_PATTERN } from './map-store.ts'
 
-/** Language tag accepted in a cache file name (primary subtag plus optional ones). */
-export const LANGUAGE_TAG_PATTERN = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/
+export { LANGUAGE_TAG_PATTERN }
 
 /** Cache file name shape. */
 const FILE_PATTERN = /^descriptions\.([A-Za-z0-9-]+)\.json$/

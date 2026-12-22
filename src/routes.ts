@@ -19,15 +19,16 @@ import { isSkillMapAllowed } from './access.ts'
 import { applyOps, INSTRUCTION_LIMIT, planEdit, seedClassification, type EditOutcome, type EditPlan, type EditSkill } from './classify.ts'
 import { collectSkills, findProjectRoot, type CollectOptions, type SkillRecord } from './collect.ts'
 import { fingerprint } from './core/fingerprint.ts'
+import { defaultWorkspaceName, languageBase, normalizeLanguageTag } from './core/language.ts'
 import { assembleMap, compactDescription } from './core/map.ts'
 import type { AutoResponse, MapCategoryRef, OrganizeDigest, WorkspaceNoticeState, WorkspaceSave } from './core/payload.ts'
-import { DEFAULT_WORKSPACE_NAME, MAX_WORKSPACES } from './core/payload.ts'
+import { MAX_WORKSPACES } from './core/payload.ts'
 import { managedSkills } from './core/scope.ts'
 import { readTranslations } from './description-cache.ts'
 import { readJsonBody, writeJson } from './http.ts'
 import { mapPath, readMapFile, sanitizeSave, writeMapFile } from './map-store.ts'
 import { readSkillSources } from './skill-ledger.ts'
-import { readSkillSummaries } from './skill-summaries.ts'
+import { autoCopyPath, readAutoLanguage, readAutoSummaries, readSkillSummaries } from './skill-summaries.ts'
 import { syncCopy, type LlmFace, type SyncTarget } from './sync.ts'
 
 /** Route paths (the client bundle mirrors these literals; tests assert both sides). */
@@ -128,7 +129,7 @@ function originLabel(skill: SkillRecord, repo: string | undefined): string | und
 }
 
 /** The built-in seed scheme for a blank first-run workspace. */
-function seedWorkspace(skills: readonly SkillRecord[]): {
+function seedWorkspace(skills: readonly SkillRecord[], language = 'zh'): {
   categories: MapCategoryRef[]
   assignments: Record<string, string>
   moved: number
@@ -136,7 +137,7 @@ function seedWorkspace(skills: readonly SkillRecord[]): {
   const categories: MapCategoryRef[] = []
   const assignments: Record<string, string> = {}
   const live = new Set(skills.map((skill) => skill.name))
-  for (const group of seedClassification()) {
+  for (const group of seedClassification(language)) {
     const id = nextCategoryId(categories)
     categories.push({ id, name: group.name })
     for (const name of group.skills) {
@@ -237,20 +238,16 @@ export function makeRoutes(ctx: Context, deps: SkillMapRoutesDeps): WebRoute[] {
           // A missing or unusable file is an empty document: the panel then shows
           // its first-run prompt instead of a classification nobody confirmed.
           const { file } = await readMapFile(mapFile)
+          const [hand, localizedSummaries, translations] = await Promise.all([
+            readSkillSummaries(dshHome, 'hand'),
+            readAutoSummaries(dshHome).catch(() => ({})),
+            readTranslations(dshHome).catch(() => ({})),
+          ])
           // Language caches are user-owned files beside the map; an unreadable
           // one costs a language, never the list.
-          const translations = await readTranslations(dshHome).catch(() => ({}))
           // The installer ledger sits beside the agents skills root; a missing
           // or unreadable file costs the origin line, never the list.
           const sources = await readSkillSources(agentsHome).catch(() => ({}))
-          // Copy lives beside the map file in two layers: what the user wrote, and
-          // what the sync action generated under it. The hand-written file always
-          // wins, and a skill in neither keeps its own description for both lines.
-          const [hand, auto] = await Promise.all([
-            readSkillSummaries(dshHome, 'hand'),
-            readSkillSummaries(dshHome, 'auto'),
-          ])
-          const overrides = { ...auto, ...hand }
           writeJson(res, 200, assembleMap({
             cwd,
             complete,
@@ -266,7 +263,8 @@ export function makeRoutes(ctx: Context, deps: SkillMapRoutesDeps): WebRoute[] {
             })),
             workspaces: file.workspaces,
             sources,
-            overrides,
+            overrides: hand,
+            localizedSummaries,
             translations,
           }))
         } catch (error) {
@@ -377,6 +375,13 @@ export function makeRoutes(ctx: Context, deps: SkillMapRoutesDeps): WebRoute[] {
             writeJson(res, 400, { error: 'instruction must be a string' })
             return
           }
+          const requestedLanguage = (body as { language?: unknown }).language
+          const parsedLanguage = requestedLanguage === undefined ? 'zh' : normalizeLanguageTag(requestedLanguage)
+          if (parsedLanguage === undefined) {
+            writeJson(res, 400, { error: 'language must be a valid language tag' })
+            return
+          }
+          const language = parsedLanguage
           const instruction = typeof requestedInstruction === 'string' ? requestedInstruction.trim().slice(0, INSTRUCTION_LIMIT) : ''
           const { file } = await readMapFile(mapFile)
           const target = requested === undefined
@@ -443,7 +448,7 @@ export function makeRoutes(ctx: Context, deps: SkillMapRoutesDeps): WebRoute[] {
             }
           })
           const id = target?.id ?? nextWorkspaceId(file.workspaces.map((workspace) => workspace.id))
-          const workspaceName = target?.name ?? DEFAULT_WORKSPACE_NAME
+          const workspaceName = target?.name ?? defaultWorkspaceName(language)
           const route = (deps.syncModel ?? DEFAULT_SYNC_MODEL).split('/')
 
           let plan: EditPlan
@@ -455,6 +460,7 @@ export function makeRoutes(ctx: Context, deps: SkillMapRoutesDeps): WebRoute[] {
               },
               skills: editSkills,
               instruction,
+              language,
               llm: deps.llm,
               provider: route[0] ?? '',
               model: route.slice(1).join('/'),
@@ -465,7 +471,7 @@ export function makeRoutes(ctx: Context, deps: SkillMapRoutesDeps): WebRoute[] {
             // A blank workspace is the first-run sort: the built-in table is the
             // floor when the model is missing or unusable.
             if (blank && instruction === '') {
-              const seeded = seedWorkspace(managed)
+              const seeded = seedWorkspace(managed, language)
               const seedDigest: OrganizeDigest = {
                 created: seeded.categories.length,
                 renamed: 0,
@@ -543,7 +549,7 @@ export function makeRoutes(ctx: Context, deps: SkillMapRoutesDeps): WebRoute[] {
             }
             source = 'seed'
             warning = plan.reply !== '' ? plan.reply : '模型没有给出可执行的操作'
-            const seeded = seedWorkspace(managed)
+            const seeded = seedWorkspace(managed, language)
             outcome = {
               name: workspaceName,
               categories: seeded.categories,
@@ -569,7 +575,7 @@ export function makeRoutes(ctx: Context, deps: SkillMapRoutesDeps): WebRoute[] {
             if (blank && instruction === '') {
               source = 'seed'
               warning = '模型的操作没有产生任何改动'
-              const seeded = seedWorkspace(managed)
+              const seeded = seedWorkspace(managed, language)
               outcome = {
                 name: workspaceName,
                 categories: seeded.categories,
@@ -622,7 +628,7 @@ export function makeRoutes(ctx: Context, deps: SkillMapRoutesDeps): WebRoute[] {
             if (Object.keys(outcome.assignments).length < floor) {
               source = 'seed'
               warning = '模型分好的 skill 太少'
-              const seeded = seedWorkspace(managed)
+              const seeded = seedWorkspace(managed, language)
               outcome = {
                 name: workspaceName,
                 categories: seeded.categories,
@@ -702,11 +708,19 @@ export function makeRoutes(ctx: Context, deps: SkillMapRoutesDeps): WebRoute[] {
       handler: async (req: IncomingMessage, res: ServerResponse) => {
         if (!guard(req, res, 'POST')) return
         try {
+          const body = await readJsonBody(req, { maxBytes: 16 * 1024, objectOnly: true }) ?? {}
+          const requestedLanguage = (body as { language?: unknown }).language
+          const parsedLanguage = requestedLanguage === undefined ? 'zh' : normalizeLanguageTag(requestedLanguage)
+          if (parsedLanguage === undefined) {
+            writeJson(res, 400, { error: 'language must be a valid language tag' })
+            return
+          }
+          const language = parsedLanguage
           const cwd = resolveCwd()
           const { skills } = await collectSkills(collectOptions(cwd))
-          const [hand, auto] = await Promise.all([
+          const [hand, existing] = await Promise.all([
             readSkillSummaries(dshHome, 'hand'),
-            readSkillSummaries(dshHome, 'auto'),
+            readAutoLanguage(dshHome, language),
           ])
           // The model compresses exactly what the list route serves, so the
           // fingerprint recorded here lines up with the one that route computes.
@@ -715,11 +729,14 @@ export function makeRoutes(ctx: Context, deps: SkillMapRoutesDeps): WebRoute[] {
             description: compactDescription(skill.description),
           }))
           const live = new Set(inventory.map((entry) => entry.name))
-          // A target is a skill with no copy at all, or one whose description no
-          // longer matches the fingerprint its copy was written from.
+          // Chinese keeps the hand-written file as its final word; every other
+          // language gets its own generated copy even when hand-written copy exists.
+          const handCovers = (name: string): boolean => languageBase(language) === 'zh' && hand[name] !== undefined
           const targets = inventory.filter((entry) => {
-            const override = hand[entry.name] ?? auto[entry.name]
+            if (handCovers(entry.name)) return false
+            const override = existing[entry.name]
             if (override === undefined) return true
+            if (override.brief === undefined || override.detail === undefined) return true
             return override.from !== undefined && override.from !== '' && override.from !== fingerprint(entry.description)
           })
           const route = (deps.syncModel ?? DEFAULT_SYNC_MODEL).split('/')
@@ -728,13 +745,15 @@ export function makeRoutes(ctx: Context, deps: SkillMapRoutesDeps): WebRoute[] {
             llm: deps.llm,
             provider: route[0] ?? '',
             model: route.slice(1).join('/'),
-            existing: auto,
+            existing,
             live,
+            language,
             logger,
           })
-          await writeAutoCopy(join(dshHome, 'skill-map', 'summaries.auto.json'), outcome.entries)
+          await writeAutoCopy(autoCopyPath(dshHome, language), outcome.entries)
           writeJson(res, 200, {
             ok: true,
+            language,
             total: inventory.length,
             targets: targets.length,
             updated: outcome.updated,
