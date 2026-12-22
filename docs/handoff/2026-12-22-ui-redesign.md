@@ -5,7 +5,7 @@
 | 日期 | 2026-12-22 |
 | 仓库 | [kissfirembx/dsh-skill-map](https://github.com/kissfirembx/dsh-skill-map) |
 | 版本 | 0.6.0 |
-| 状态 | 0.6.0 多语言版本已完成并通过测试与真实 DSH 验证，准备发布 npm 与 GitHub Release |
+| 状态 | 0.6.0 多语言版本已完成并发布到 npm 与 GitHub Release |
 | 范围 | DSH Web GUI 插件「技能地图」的界面重构、统一语言设置、技能简介多语言、文档与公开素材更新 |
 
 ## 1. 摘要
@@ -65,6 +65,7 @@
   - 视频只展示虚构的 15 个 skill、英文演示分类与英文 UI，舞台遮盖真实 DSH 页面，不出现本机路径、账号、token 或真实数据。
 - `package.json` 的 `description` 与 GitHub 仓库简介同步为：`Sort all your DSH skills into groups, find them fast, and use them in your own language.`
 - 版本说明使用三年级小孩能看懂的短句，只讲用户能看到的变化，不贴内部文件名或实现细节。
+- 代码提交：`72d9866 feat: add unified multi-language support`；0.6.0 已发布到 npm 与 [GitHub Release v0.6.0](https://github.com/kissfirembx/dsh-skill-map/releases/tag/v0.6.0)。
 
 ## 3. 关键文件
 
@@ -93,8 +94,8 @@
 | `pnpm build` | 通过，产出 `lib/index.js` 与 `lib/client.js` |
 | 真实 DSH Web 多语言验证 | 英文切换后 UI 文案为英文、技能简介读 `localizedSummaries.en`、语言选择器可见；控制台无错误；已有中文分类名按设计保留不翻译 |
 | 公开素材检查 | 英文截图与视频首帧/中段/结尾抽帧为英文、虚构数据；视频首帧不含真实 DSH 页面 |
-| npm 发布验证 | 待 0.6.0 发布后填写 |
-| GitHub Release 验证 | 待 0.6.0 发布后填写 |
+| npm 发布验证 | 发布返回成功，等待约 3 分钟后官方 registry 的 `0.6.0` 端点返回 200、`dist-tags.latest` 为 `0.6.0`；包描述与 GitHub 仓库描述一致 |
+| GitHub Release 验证 | `v0.6.0` 已创建，包含 `kissfire-dsh-skill-map-0.6.0.tgz` 与 `kissfire-dsh-skill-map.tgz`；两个下载地址均返回 200；中英文 README 与 `assets/` 已推送到 `main` |
 
 说明：
 
