@@ -23,23 +23,33 @@ Your groups are saved on your own computer, so upgrading the plugin will not wip
 
 Install DSH first, version 0.3.0-rc.2 or newer.
 
-### Option 1: Install from npm (recommended)
+### Option 1: Install inside DSH (recommended)
 
-The plugin is published on npm as `@kissfire/dsh-skill-map`. `dsh plugin` downloads it from npm and puts it where DSH can find it.
+No terminal needed. Just click a few times:
 
-Open a terminal, paste this line, and press Enter:
+1. Open DSH.
+2. Click "Plugins" on the left.
+3. Click "Add plugin" in the top-right corner.
+4. Type the package name `@kissfire/dsh-skill-map` into the box. Leave the install source as it is.
+5. Click "Install". After it finishes, go back to the plugin list and make sure its switch is on. If DSH asks you to restart, restart it.
+
+Then look at the DSH right sidebar: there is a new "Skill Map" tab. Open it and you are ready.
+
+You can check the [plugin page on npm](https://www.npmjs.com/package/@kissfire/dsh-skill-map) to see the latest version.
+
+### Option 2: Install with a terminal (for `dsh web`)
+
+If you use `dsh web`, you can also open a terminal, paste this line, and press Enter:
 
 ```sh
 dsh plugin --profile web add @kissfire/dsh-skill-map
 ```
 
-When it finishes, restart `dsh web`. The right sidebar will now have a "Skill Map" tab.
+When it finishes, restart `dsh web`. The right sidebar will then have a "Skill Map" tab.
 
-You can check the [plugin page on npm](https://www.npmjs.com/package/@kissfire/dsh-skill-map) to see the latest version.
+### Option 3: Install the ready-made file from GitHub
 
-### Option 2: Download the ready-made file from GitHub
-
-If Option 1 does not work (for example, npm cannot be reached, or you want one fixed version), download the ready-built file from GitHub. This link never changes and always points at the newest release:
+If the first two options do not work (for example, npm cannot be reached, or you want one fixed version), you can download the ready-built file from GitHub. This link never changes and always points at the newest release:
 
 ```sh
 dsh plugin --profile web add https://github.com/kissfirembx/dsh-skill-map/releases/latest/download/kissfire-dsh-skill-map.tgz
@@ -49,11 +59,10 @@ After it finishes, restart `dsh web` the same way.
 
 ### Check that it worked
 
-1. Restart `dsh web`.
-2. Look for "Skill Map" in the DSH right sidebar.
-3. Open it. If you can see your skills and groups, it is ready. If there are no groups yet, make one yourself or click "AI Organize" to let AI sort them.
+1. Look for "Skill Map" in the DSH right sidebar.
+2. Open it. If you can see your skills and groups, it is ready. If there are no groups yet, make one yourself or click "AI Organize" to let AI sort them.
 
-If the tab does not show up, first make sure your DSH version is new enough, then fully close `dsh web` and open it again.
+If the tab does not show up, first make sure your DSH version is new enough, then fully close DSH and open it again.
 
 ## Screenshots
 

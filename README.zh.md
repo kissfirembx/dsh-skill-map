@@ -23,23 +23,33 @@ DSH 里的 skill 变多以后，光看名字常常想不起它是做什么的。
 
 先装好 DSH，版本要 0.3.0-rc.2 或更新。
 
-### 方法一：从 npm 安装（推荐）
+### 方法一：在 DSH 里安装（推荐）
 
-这个插件已经发布在 npm 上，包名叫 `@kissfire/dsh-skill-map`。`dsh plugin` 会去 npm 把它下载下来，放到 DSH 找得到的地方。
+不用打开终端，点几下就行：
 
-打开终端，把下面这一行粘进去，按回车：
+1. 打开 DSH。
+2. 在左边点「插件」。
+3. 点右上角的「添加插件」。
+4. 在输入框里填上包名 `@kissfire/dsh-skill-map`，安装源那项不用改。
+5. 点「安装」。装好后回到插件列表，确认这个插件的开关是开着的。如果 DSH 提示要重启，就重启一下。
+
+然后看 DSH 的右边栏，会多出一个「技能地图」页签。点开就能用了。
+
+想看看它最新是什么版本，可以打开 [npm 上的插件页面](https://www.npmjs.com/package/@kissfire/dsh-skill-map)。
+
+### 方法二：用终端安装（给 `dsh web` 用户）
+
+如果你是开 `dsh web` 用的，也可以打开终端，粘贴这一行并回车：
 
 ```sh
 dsh plugin --profile web add @kissfire/dsh-skill-map
 ```
 
-等它跑完，再重启 `dsh web`。右边栏里就会多出一个「技能地图」页签。
+等它跑完，再重启 `dsh web`。右边栏里就会出现「技能地图」。
 
-想看看它最新是什么版本，可以打开 [npm 上的插件页面](https://www.npmjs.com/package/@kissfire/dsh-skill-map)。
+### 方法三：安装 GitHub 上打包好的文件
 
-### 方法二：从 GitHub 下载打包好的文件
-
-如果方法一装不上（比如连不上 npm，或者想装某一个固定版本），可以直接下载 GitHub 上打包好的文件。下面这个地址永远指向最新版：
+如果前面两种都装不上（比如连不上 npm，或者想装某一个固定版本），可以直接下载 GitHub 上打包好的文件。下面这个地址永远指向最新版：
 
 ```sh
 dsh plugin --profile web add https://github.com/kissfirembx/dsh-skill-map/releases/latest/download/kissfire-dsh-skill-map.tgz
@@ -49,11 +59,10 @@ dsh plugin --profile web add https://github.com/kissfirembx/dsh-skill-map/releas
 
 ### 装好以后怎么确认
 
-1. 重启 `dsh web`。
-2. 看 DSH 的右边栏有没有「技能地图」。
-3. 点开能看到 skill 和分类，就装好了。还没分类的话，可以先自己建，或者点「AI 整理」让它帮你分。
+1. 看 DSH 的右边栏有没有「技能地图」。
+2. 点开能看到 skill 和分类，就装好了。还没分类的话，可以先自己建，或者点「AI 整理」让它帮你分。
 
-如果右边栏没有出现，先确认 DSH 版本够新，再把 `dsh web` 完全关掉，重新打开一次。
+如果没看到，先确认 DSH 版本够新，再把 DSH 完全关掉，重新打开一次。
 
 ## 看看界面
 
