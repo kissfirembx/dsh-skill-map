@@ -4,21 +4,23 @@
 | --- | --- |
 | 日期 | 2026-12-22 |
 | 仓库 | [kissfirembx/dsh-skill-map](https://github.com/kissfirembx/dsh-skill-map) |
-| 版本 | 0.6.0 |
-| 状态 | 0.6.0 多语言版本已完成并发布到 npm 与 GitHub Release |
-| 范围 | DSH Web GUI 插件「技能地图」的界面重构、统一语言设置、技能简介多语言、文档与公开素材更新 |
+| 版本 | 0.7.0 |
+| 状态 | 0.7.0 已发布到 npm 与 GitHub Release |
+| 范围 | 界面重构、统一语言设置与多语言简介、插件图标、标题栏清理、语言入口迁移、默认中文 README 与公开素材更新 |
 
 ## 1. 摘要
 
 本项目是独立的 DSH Web GUI 插件，在右侧栏提供「技能地图」页签。0.5.2 完成了极简工具台界面、范围草稿编辑、按需读取 `SKILL.md` 原文、悬停复制提示样式和分组展开状态持久化；0.6.0 在此基础上加入统一语言设置：
 
 - 一个语言开关同时控制插件界面和 skill 的 brief / detail 简介；
-- 默认跟随 DSH 语言（`auto`），也可以在面板切换浮层底部手动选择；
+- 默认跟随 DSH 语言（`auto`），也可以点右上角「更多」→「语言」手动选择；
 - 自带 `zh/en/ja/es/fr/de/ru/pt` 八种界面词典，其他 DSH 语言界面回退英文，AI 生成内容仍跟随实际语言标签；
 - 当前语言缺少简介时显示原文与「让 AI 补写」按钮，不自动调用模型；
 - 已有用户分类名和面板名不翻译，只有默认种子分类、默认工作区名与 AI 新建内容跟随语言。
 
-功能行为、配置、路由与安全规则以根目录 `README.md` / `README.zh.md` 和仓库内测试为准，本文只记录接手所需的决策、关键文件、验证结果和注意事项。
+0.7.0 在此前基础上新增插件图标（`icon.svg`），移除标题栏左侧多余品牌立方体，把语言选择器从面板切换浮层迁到「更多」菜单下的独立语言选择层，并将 GitHub 默认 `README.md` 改为中文（英文版为 `README.en.md`）。
+
+功能行为、配置、路由与安全规则以根目录 `README.md`（中文） / `README.en.md`（英文）和仓库内测试为准，本文只记录接手所需的决策、关键文件、验证结果和注意事项。
 
 ## 2. 交付内容
 
@@ -51,21 +53,22 @@
 
 - **语言核心**：[src/core/language.ts](../../src/core/language.ts) 定义 8 个 DSH 内置语言、`AUTO_LANGUAGE='auto'`、BCP 47 校验、语言显示名和默认工作区名。
 - **统一设置**：localStorage 键 `dsh-skill-map:language`；旧键 `dsh-skill-map:description-language` 自动迁移，`source` 迁为 `auto`。`src/client/panel-helpers.ts` 订阅 DSH locale 与手动选择，`SkillMapPanel.tsx` 通过 `useSyncExternalStore` 同步刷新界面文案和技能简介。
-- **八种界面词典**：`src/client/locales.ts` 与 `locales.ja.ts / es / fr / de / ru / pt`，每种 243 个 key 与中文 key 源完全对齐；`src/client/index.ts` 注册全部 8 个 locale 并订阅 `ctx.locale`。未知语言界面回退英文。
+- **八种界面词典**：`src/client/locales.ts` 与 `locales.ja.ts / es / fr / de / ru / pt`，每种 244 个 key 与中文 key 源完全对齐；`src/client/index.ts` 注册全部 8 个 locale 并订阅 `ctx.locale`。未知语言界面回退英文。
 - **技能文案**：机器生成内容按语言写入 `$DSH_HOME/skill-map/summaries.auto.<lang>.json`；旧 `summaries.auto.json` 作为中文回退读取；旧 `descriptions.<lang>.json` 只作 detail 回退。`sync` 和 `workspaces/auto` 接受 `language`（默认 `zh`，非法值 400）。当前语言缺简介时显示 `data-dsh-part="copy-missing"` 提示条，点击才调用 `api.sync(language)`。
 - **内容跟随语言**：`taxonomy.ts` 的 15 个种子分类有 8 种语言名称；`seedMapState`、`seedClassification`、AI organize prompt 与默认工作区名跟随语言。已有分类名、面板名永不翻译。
-- **语言选择器**：面板切换浮层底部始终显示 `data-dsh-part="language"`，选项为「跟随 DSH」加 8 种语言。
+- **语言选择器**：右上角「更多」菜单中的 `[data-menu="language"]`，点击打开 `[data-dsh-view="language"]` 底部 sheet；选项为「跟随 DSH」加 8 种语言（`[data-language-option]`，共 9 项）。面板切换浮层只保留工作区切换、重命名和新建面板，不再包含语言选择。
 
 ### 2.6 文档与公开素材
 
-- 中英文 README 成对更新：说明支持多语言且不止中英文，默认跟随 DSH，可在面板切换；缺少当前语言简介时显示「让 AI 补写」按钮；用户自建分类不翻译。
+- 中英文 README 成对更新：`README.md` 为默认中文，`README.en.md` 为英文；说明支持多语言且不止中英文，默认跟随 DSH，可在右上角「更多」→「语言」切换；缺少当前语言简介时显示「让 AI 补写」按钮；用户自建分类不翻译。
 - 公开素材全部虚构数据：
   - 中文 README 使用 `assets/demo.gif`、`assets/demo.mp4`、`assets/skill-map-panel.png`、`assets/skill-map-detail.png`；
   - 英文 README 使用 `assets/demo-en.gif`、`assets/demo-en.mp4`、`assets/skill-map-panel-en.png`、`assets/skill-map-detail-en.png`；
   - 视频只展示虚构的 15 个 skill、英文演示分类与英文 UI，舞台遮盖真实 DSH 页面，不出现本机路径、账号、token 或真实数据。
-- `package.json` 的 `description` 与 GitHub 仓库简介同步为：`Sort all your DSH skills into groups, find them fast, and use them in your own language.`
+- `package.json` 的 `description` 与 GitHub 仓库简介同步为中文：`把 DSH 里的 skill 分好类，一眼找到要用的那个，还能用你自己的语言。`
 - 版本说明使用三年级小孩能看懂的短句，只讲用户能看到的变化，不贴内部文件名或实现细节。
 - 代码提交：`72d9866 feat: add unified multi-language support`；0.6.0 已发布到 npm 与 [GitHub Release v0.6.0](https://github.com/kissfirembx/dsh-skill-map/releases/tag/v0.6.0)。
+- 0.7.0 提交：`2bda98b feat: add plugin icon and move language picker to more menu`；已发布到 npm 与 [GitHub Release v0.7.0](https://github.com/kissfirembx/dsh-skill-map/releases/tag/v0.7.0)。
 
 ## 3. 关键文件
 
@@ -80,22 +83,24 @@
 | [src/routes.ts](../../src/routes.ts) | host 路由：list / save / auto / sync / source / health |
 | [src/core/taxonomy.ts](../../src/core/taxonomy.ts) | 多语言种子分类 |
 | [src/classify.ts](../../src/classify.ts) / [src/sync.ts](../../src/sync.ts) | 语言感知的 AI 整理与简介补写 prompt |
-| [README.zh.md](../../README.zh.md) / [README.md](../../README.md) | 成对的产品介绍、安装说明、截图与视频引用 |
+| [README.md](../../README.md) / [README.en.md](../../README.en.md) | 成对的产品介绍、安装说明、截图与视频引用；`README.md` 为 GitHub 默认中文 |
+| [icon.svg](../../icon.svg) | 插件图标（36×36 渐变定位针加三条列表线），通过 `package.json` 的 `icon` / `exports["./icon"]` / `files` 暴露 |
 | `assets/` | 中英文脱敏截图与演示动画（GIF、MP4） |
 
-更细的架构契约、存储格式、安全语义与发布流程见 [README.zh.md](../../README.zh.md)、[README.md](../../README.md) 与 [CONTRIBUTING.md](../../CONTRIBUTING.md)。
+更细的架构契约、存储格式、安全语义与发布流程见 [README.md](../../README.md)、[README.en.md](../../README.en.md) 与 [CONTRIBUTING.md](../../CONTRIBUTING.md)。
 
 ## 4. 验证记录
 
 | 检查项 | 结果 |
 | --- | --- |
-| `pnpm typecheck` | 通过 |
-| `pnpm exec vitest run --maxWorkers=2` | 通过，19 个测试文件、243 项测试 |
-| `pnpm build` | 通过，产出 `lib/index.js` 与 `lib/client.js` |
-| 真实 DSH Web 多语言验证 | 英文切换后 UI 文案为英文、技能简介读 `localizedSummaries.en`、语言选择器可见；控制台无错误；已有中文分类名按设计保留不翻译 |
-| 公开素材检查 | 英文截图与视频首帧/中段/结尾抽帧为英文、虚构数据；视频首帧不含真实 DSH 页面 |
-| npm 发布验证 | 发布返回成功，等待约 3 分钟后官方 registry 的 `0.6.0` 端点返回 200、`dist-tags.latest` 为 `0.6.0`；包描述与 GitHub 仓库描述一致 |
-| GitHub Release 验证 | `v0.6.0` 已创建，包含 `kissfire-dsh-skill-map-0.6.0.tgz` 与 `kissfire-dsh-skill-map.tgz`；两个下载地址均返回 200；中英文 README 与 `assets/` 已推送到 `main` |
+| `pnpm typecheck` | 通过；0.7.0 再次通过 |
+| `pnpm exec vitest run ...` | 2026-12-22 分批运行 19 个测试文件、243 项测试全部通过（Windows 本机并发 worker 可能挂起，分成 3 + 14 + 2 个文件运行）；`tests/design.spec.ts` 校验 8 种语言 244 个 key 对齐 |
+| `pnpm build` | 通过，产出 `lib/index.js` 与 `lib/client.js`；0.7.0 产物约 124.20 kB / 314.53 kB |
+| 真实 DSH Web 多语言验证 | 英文切换后 UI 文案为英文、技能简介读 `localizedSummaries.en`；0.7.0 验证切换面板浮层无语言选择器、语言选择层 9 个选项、选择英文后 UI 立即切换，控制台无错误 |
+| 插件图标验证 | 重启 DSH Web 后「插件 → 已安装」中 `@kissfire/dsh-skill-map` 显示新渐变定位针图标；面板标题栏不再显示立方体 |
+| 公开素材检查 | 中英文截图已按 0.7.0 界面重新生成（无标题栏立方体）；英文截图与视频使用虚构数据 |
+| npm 发布验证 | 0.6.0 与 0.7.0 均验证官方 registry：0.7.0 版本端点 200、`dist-tags.latest` 为 `0.7.0`；包描述与 GitHub 仓库描述一致为中文 |
+| GitHub Release 验证 | `v0.7.0` 含 `kissfire-dsh-skill-map-0.7.0.tgz` 与 `kissfire-dsh-skill-map.tgz`；两个下载地址均返回 200；默认 `README.md` 与 `README.en.md` 可访问 |
 
 说明：
 
@@ -112,12 +117,12 @@
 - **路由同步**：`src/routes.ts` 的 `ROUTES` 与 `src/client/api.ts` 的 `API` 是两处手工镜像，新增或改动路由时必须同步两处。
 - **工作区文档**：`$DSH_HOME/skill-map/map.json` 是 v4 工作区文档；写入走 `map-store.ts` 的严格校验，不要绕过它直接写文件。
 - **设计门禁**：`tests/design.spec.ts` 要求无颜色字面量与阴影、字重仅 400/500/600、保留 `prefers-reduced-motion`、八种语言文案键与占位符对齐。
-- **文档同步**：`README.md` 与 `README.zh.md` 成对同步；英文 README 配英文视频和英文截图，中文 README 配中文视频和中文截图；两者都要写明支持不止中英文的多语言能力。
+- **文档同步**：`README.md`（中文，GitHub 默认）与 `README.en.md`（英文）成对同步；英文 README 配英文视频和英文截图，中文 README 配中文视频和中文截图；两者都要写明支持不止中英文的多语言能力。`README.zh.md` 已移除。
 - **公开素材**：截图和演示视频只能使用虚构演示数据，不得出现本机绝对路径、账号、token、真实 skill 列表、真实会话名或真实工作区名。
 - **发布两条线**：npm 与 GitHub Release 必须都到位；GitHub Release 同时上传带版本号与不带版本号的两个 `.tgz`，逐个上传避免并发回滚。npm 发布后版本信息可能延迟几分钟才可查询，不要因短暂 404 重发同一版本。
 
 ## 6. 后续接手
 
-1. 阅读根目录 [README.zh.md](../../README.zh.md) 与 [CONTRIBUTING.md](../../CONTRIBUTING.md)。
+1. 阅读根目录 [README.md](../../README.md)（默认中文）、[README.en.md](../../README.en.md) 与 [CONTRIBUTING.md](../../CONTRIBUTING.md)。
 2. 修改后运行 `pnpm typecheck`、`pnpm exec vitest run --maxWorkers=2`、`pnpm build`。
 3. 若继续调整 UI 或多语言，先对照 `assets/` 中最新中英文界面截图、`tests/design.spec.ts` 与 `src/core/language.ts` 的约束。
