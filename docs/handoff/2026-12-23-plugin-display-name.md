@@ -33,3 +33,9 @@ DSH 插件管理器通过包的 `locale/<lang>.json` 中的 `meta.title` / `meta
 
 - 发布时本机 `NPM_CONFIG_USERCONFIG` 被运行时指向沙箱内的 `.npmrc`，需要临时设置 `$env:NPM_CONFIG_USERCONFIG = "$env:USERPROFILE\.npmrc"` 再运行 `pnpm publish:npm`，否则报 `ENEEDAUTH`。
 - 以后若改插件显示名或描述，只改 `locale/*.json`，不要改 npm 包名。
+
+## 0.7.2 追加
+
+- 插件说明去掉「还能用你自己的语言」，`package.json` 与 8 个 `locale/*.json` 的 `description` 同步精简；README 功能列表删除语言条目（多语言细节仍在工程师折叠块内保留）。
+- 中英文 README 安装章节改为：首推把一段话复制给 Agent，让它运行 `dsh plugin --profile web add @kissfire/dsh-skill-map` 并重启 DSH；之后是自己动手在插件页安装，最后是 GitHub 打包文件备用。
+- 验证：类型检查、`tests/plugin-meta.spec.ts` 与 `tests/design.spec.ts` 通过，构建与打包通过；npm 官方 registry `dist-tags.latest` 为 `0.7.2`；GitHub Release `v0.7.2` 两个 `.tgz` 下载均返回 200。
