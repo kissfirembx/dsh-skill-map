@@ -21,13 +21,13 @@ DSH 里的 skill 多了，光看名字不知道它是干什么的。这个插件
 
 先装好 DSH（0.3.0-rc.2 或更新）。
 
-**最推荐：让 Agent 帮你装。** 把下面这段话复制给你的 Agent：
+**最推荐：让 Agent 帮你装。** 把下面这句话复制给你的 Agent：
 
-> 帮我安装 DSH 插件 `@kissfire/dsh-skill-map`：在终端运行 `dsh plugin --profile web add @kissfire/dsh-skill-map`，装完重启 DSH。
+> 帮我安装 DSH 插件 `@kissfire/dsh-skill-map`。
 
 装好后，右边栏会出现「技能地图」。
 
-**自己动手**：打开 DSH，左边点「插件」→ 右上角「添加插件」→ 填 `@kissfire/dsh-skill-map`，安装源不用改 → 点「安装」。DSH 要重启就重启。
+**自己动手**：打开 DSH，左边点「插件」→ 右上角「添加插件」→ 填 `@kissfire/dsh-skill-map`，安装源不用改 → 点「安装」。
 
 **npm 连不上，或想装固定版本**，用 GitHub 上打包好的文件：
 
@@ -35,7 +35,7 @@ DSH 里的 skill 多了，光看名字不知道它是干什么的。这个插件
 dsh plugin --profile web add https://github.com/kissfirembx/dsh-skill-map/releases/latest/download/kissfire-dsh-skill-map.tgz
 ```
 
-装完重启 DSH。没看到「技能地图」？先确认 DSH 版本够新，再把 DSH 完全关掉重开一次。
+没看到「技能地图」？先确认 DSH 版本够新，再把 DSH 完全关掉重开一次。
 
 最新版本见 [npm 页面](https://www.npmjs.com/package/@kissfire/dsh-skill-map)。
 

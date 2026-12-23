@@ -23,11 +23,11 @@ Install DSH first (0.3.0-rc.2 or newer).
 
 **Recommended: let your Agent install it.** Copy this to your Agent:
 
-> Install the DSH plugin `@kissfire/dsh-skill-map` for me: run `dsh plugin --profile web add @kissfire/dsh-skill-map` in a terminal, then restart DSH.
+> Install the DSH plugin `@kissfire/dsh-skill-map` for me.
 
 When it finishes, a "Skill Map" tab appears in the right sidebar.
 
-**Do it yourself**: open DSH, click "Plugins" on the left → "Add plugin" at the top right → type `@kissfire/dsh-skill-map`, leave the source as it is → click "Install". Restart DSH if it asks.
+**Do it yourself**: open DSH, click "Plugins" on the left → "Add plugin" at the top right → type `@kissfire/dsh-skill-map`, leave the source as it is → click "Install".
 
 **If npm is unreachable, or you want a fixed version**, use the ready-built file from GitHub:
 
@@ -35,7 +35,7 @@ When it finishes, a "Skill Map" tab appears in the right sidebar.
 dsh plugin --profile web add https://github.com/kissfirembx/dsh-skill-map/releases/latest/download/kissfire-dsh-skill-map.tgz
 ```
 
-Restart DSH after it finishes. No "Skill Map" tab? Make sure DSH is new enough, then fully close and reopen DSH.
+No "Skill Map" tab? Make sure DSH is new enough, then fully close and reopen DSH.
 
 Latest version: [npm page](https://www.npmjs.com/package/@kissfire/dsh-skill-map).
 
