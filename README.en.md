@@ -16,19 +16,18 @@ When DSH has a lot of skills, their names alone do not tell you what they do. Th
 - **Let AI tidy up**: in "AI Organize", just say how you want things grouped. It only touches skills in the current panel and leaves the rest alone.
 - **Remembers what was open**: groups start collapsed; what you expanded stays that way after you switch sessions.
 - **Plain words**: each card has a one-line explanation; click the document icon for the full description and the raw `SKILL.md`.
-- **8 languages**: follows the DSH language by default, and you can switch it yourself.
 
 ## Install
 
 Install DSH first (0.3.0-rc.2 or newer).
 
-**Inside DSH (recommended)**: click "Plugins" on the left → "Add plugin" at the top right → type `@kissfire/dsh-skill-map`, leave the source as it is → click "Install". Restart DSH if it asks. A "Skill Map" tab appears in the right sidebar.
+**Recommended: let your Agent install it.** Copy this to your Agent:
 
-**In a terminal** (for `dsh web`):
+> Install the DSH plugin `@kissfire/dsh-skill-map` for me: run `dsh plugin --profile web add @kissfire/dsh-skill-map` in a terminal, then restart DSH.
 
-```sh
-dsh plugin --profile web add @kissfire/dsh-skill-map
-```
+When it finishes, a "Skill Map" tab appears in the right sidebar.
+
+**Do it yourself**: open DSH, click "Plugins" on the left → "Add plugin" at the top right → type `@kissfire/dsh-skill-map`, leave the source as it is → click "Install". Restart DSH if it asks.
 
 **If npm is unreachable, or you want a fixed version**, use the ready-built file from GitHub:
 
@@ -36,7 +35,7 @@ dsh plugin --profile web add @kissfire/dsh-skill-map
 dsh plugin --profile web add https://github.com/kissfirembx/dsh-skill-map/releases/latest/download/kissfire-dsh-skill-map.tgz
 ```
 
-Restart `dsh web` after it finishes. No "Skill Map" tab? Make sure DSH is new enough, then fully close and reopen DSH.
+Restart DSH after it finishes. No "Skill Map" tab? Make sure DSH is new enough, then fully close and reopen DSH.
 
 Latest version: [npm page](https://www.npmjs.com/package/@kissfire/dsh-skill-map).
 

@@ -16,19 +16,18 @@ DSH 里的 skill 多了，光看名字不知道它是干什么的。这个插件
 - **AI 帮忙分**：在「AI 整理」里说一句你想怎么分。它只动当前面板里的 skill，没提到的不管。
 - **状态记得住**：分类默认折叠；你展开过哪些，换个会话回来还是原样。
 - **一句大白话**：卡片上有一句说明；点文档图标能看完整说明和 `SKILL.md` 原文。
-- **支持 8 种语言**：默认跟着 DSH 的语言走，也能自己换。
 
 ## 怎么装
 
 先装好 DSH（0.3.0-rc.2 或更新）。
 
-**在 DSH 里装（推荐）**：左边点「插件」→ 右上角「添加插件」→ 填 `@kissfire/dsh-skill-map`，安装源不用改 → 点「安装」。DSH 要重启就重启。右边栏会出现「技能地图」页签。
+**最推荐：让 Agent 帮你装。** 把下面这段话复制给你的 Agent：
 
-**在终端装**（`dsh web` 用户）：
+> 帮我安装 DSH 插件 `@kissfire/dsh-skill-map`：在终端运行 `dsh plugin --profile web add @kissfire/dsh-skill-map`，装完重启 DSH。
 
-```sh
-dsh plugin --profile web add @kissfire/dsh-skill-map
-```
+装好后，右边栏会出现「技能地图」。
+
+**自己动手**：打开 DSH，左边点「插件」→ 右上角「添加插件」→ 填 `@kissfire/dsh-skill-map`，安装源不用改 → 点「安装」。DSH 要重启就重启。
 
 **npm 连不上，或想装固定版本**，用 GitHub 上打包好的文件：
 
@@ -36,7 +35,7 @@ dsh plugin --profile web add @kissfire/dsh-skill-map
 dsh plugin --profile web add https://github.com/kissfirembx/dsh-skill-map/releases/latest/download/kissfire-dsh-skill-map.tgz
 ```
 
-装完重启 `dsh web`。没看到「技能地图」？先确认 DSH 版本够新，再把 DSH 完全关掉重开一次。
+装完重启 DSH。没看到「技能地图」？先确认 DSH 版本够新，再把 DSH 完全关掉重开一次。
 
 最新版本见 [npm 页面](https://www.npmjs.com/package/@kissfire/dsh-skill-map)。
 
