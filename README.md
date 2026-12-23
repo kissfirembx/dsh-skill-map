@@ -2,76 +2,43 @@
 
 中文 | [English](README.en.md)
 
-**把装好的 skill 分好类，一眼找到要用的那个。**
+**把装好的 skill 分好类，想用哪个一眼就找到。**
 
-DSH 里的 skill 变多以后，光看名字常常想不起它是做什么的。这个插件给 DSH 的右边栏加一页「技能地图」：把全部 skill 摆出来，按你自己的习惯分组。常用的放一起，写东西的放一起，做计划的放一起。
-
-分好的结果存在你自己的电脑里，升级插件不会丢。
+DSH 里的 skill 多了，光看名字不知道它是干什么的。这个插件在右边栏加一页「技能地图」：所有 skill 摆在一起，按你的习惯分组。分好的结果存在你自己的电脑里，升级不会丢。
 
 ![技能地图演示](https://raw.githubusercontent.com/kissfirembx/dsh-skill-map/main/assets/demo.gif)
 
-## 它有什么用
+## 能做什么
 
-- **自己分类**：新建、改名、拖动分类；skill 也能拖到别的分类。
-- **点一下复制**：点 skill 卡片就复制 `/skill-name`。鼠标停上去会出现两个小按钮，可以换分类，也可以看详情。
-- **找得快**：点放大镜或按 Ctrl/Cmd+K 搜索；点漏斗设置这个面板管理哪些 skill。
-- **AI 帮忙整理**：在「AI 整理」里说一句你想怎么分。它只改你当前面板里的 skill，没提到的不会乱动。
-- **状态记得住**：分类默认全部折叠；你展开或折叠过哪些分组，切到别的会话再回来也会保持原样。
-- **看详情**：卡片下面有一句大白话说明；点文档图标能看完整说明和 `SKILL.md` 原文。
-- **用你自己的语言**：面板和 skill 说明默认跟着 DSH 的语言走，也可以在面板里换成别的语言。
+- **自己分组**：新建、改名、拖动分类；skill 也能拖到别的分类。
+- **点一下就复制**：点卡片复制 `/skill-name`。鼠标放上去会出现两个小按钮：换分类、看详情。
+- **找得快**：点放大镜或按 Ctrl/Cmd+K 搜索；点漏斗决定这个面板管哪些 skill。
+- **AI 帮忙分**：在「AI 整理」里说一句你想怎么分。它只动当前面板里的 skill，没提到的不管。
+- **状态记得住**：分类默认折叠；你展开过哪些，换个会话回来还是原样。
+- **一句大白话**：卡片上有一句说明；点文档图标能看完整说明和 `SKILL.md` 原文。
+- **支持 8 种语言**：默认跟着 DSH 的语言走，也能自己换。
 
-## 支持哪些语言
+## 怎么装
 
-这个面板支持很多种语言，不只是中文和英文。它自带中文、English、日本語、Español、Français、Deutsch、Русский 和 Português 八种语言。默认跟着 DSH 的语言走；也可以点右上角「⋯ 更多」，再点「语言」自己选一种。
+先装好 DSH（0.3.0-rc.2 或更新）。
 
-面板文字和 skill 的一句话说明、详细说明都用同一个语言设置。如果某个 skill 还没有当前语言的说明，面板会先显示原文，并给出一个「让 AI 补写」按钮；你不点，它就不会去叫 AI。
+**在 DSH 里装（推荐）**：左边点「插件」→ 右上角「添加插件」→ 填 `@kissfire/dsh-skill-map`，安装源不用改 → 点「安装」。DSH 要重启就重启。右边栏会出现「技能地图」页签。
 
-你自己写的分类名和面板名不会被翻译。只有默认的分类、默认的面板名，以及 AI 新建或改名的内容会跟着语言走。如果 DSH 用的是上面八种以外的语言，面板按钮会先用英文显示，AI 写的 skill 说明仍然跟着那个语言走。
-
-## 怎么安装
-
-先装好 DSH，版本要 0.3.0-rc.2 或更新。
-
-### 方法一：在 DSH 里安装（推荐）
-
-不用打开终端，点几下就行：
-
-1. 打开 DSH。
-2. 在左边点「插件」。
-3. 点右上角的「添加插件」。
-4. 在输入框里填上包名 `@kissfire/dsh-skill-map`，安装源那项不用改。
-5. 点「安装」。装好后回到插件列表，确认这个插件的开关是开着的。如果 DSH 提示要重启，就重启一下。
-
-然后看 DSH 的右边栏，会多出一个「技能地图」页签。点开就能用了。
-
-想看看它最新是什么版本，可以打开 [npm 上的插件页面](https://www.npmjs.com/package/@kissfire/dsh-skill-map)。
-
-### 方法二：用终端安装（给 `dsh web` 用户）
-
-如果你是开 `dsh web` 用的，也可以打开终端，粘贴这一行并回车：
+**在终端装**（`dsh web` 用户）：
 
 ```sh
 dsh plugin --profile web add @kissfire/dsh-skill-map
 ```
 
-等它跑完，再重启 `dsh web`。右边栏里就会出现「技能地图」。
-
-### 方法三：安装 GitHub 上打包好的文件
-
-如果前面两种都装不上（比如连不上 npm，或者想装某一个固定版本），可以直接下载 GitHub 上打包好的文件。下面这个地址永远指向最新版：
+**npm 连不上，或想装固定版本**，用 GitHub 上打包好的文件：
 
 ```sh
 dsh plugin --profile web add https://github.com/kissfirembx/dsh-skill-map/releases/latest/download/kissfire-dsh-skill-map.tgz
 ```
 
-装好以后，同样重启 `dsh web`。
+装完重启 `dsh web`。没看到「技能地图」？先确认 DSH 版本够新，再把 DSH 完全关掉重开一次。
 
-### 装好以后怎么确认
-
-1. 看 DSH 的右边栏有没有「技能地图」。
-2. 点开能看到 skill 和分类，就装好了。还没分类的话，可以先自己建，或者点「AI 整理」让它帮你分。
-
-如果没看到，先确认 DSH 版本够新，再把 DSH 完全关掉，重新打开一次。
+最新版本见 [npm 页面](https://www.npmjs.com/package/@kissfire/dsh-skill-map)。
 
 ## 看看界面
 
@@ -81,17 +48,13 @@ dsh plugin --profile web add https://github.com/kissfirembx/dsh-skill-map/releas
 
 [播放完整演示视频（MP4）](https://github.com/kissfirembx/dsh-skill-map/blob/main/assets/demo.mp4)
 
-> 图片和视频里的 skill 都是演示用的虚构数据，不包含任何真实用户信息。
+> 图片和视频里都是虚构的演示数据，没有真实用户信息。
 
-## 数据放在哪里
+## 数据放在哪
 
-- 分类和面板设置放在 `$DSH_HOME/skill-map/map.json`。
-- 简介和一句话说明放在 `$DSH_HOME/skill-map/summaries.json`；AI 为各语言写的说明放在旁边的 `summaries.auto.<lang>.json`。
-- 插件不会修改你的 skill 文件，只会读取它们。
+分类和设置存在 `$DSH_HOME/skill-map/map.json`，简介存在同目录的 `summaries.json`。插件只读你的 skill 文件，不会改它们。
 
 ## 给工程师看
-
-面向维护者的配置、接口、安全规则和开发命令都折叠在下面。
 
 <details>
 <summary>显示位置与数据文件</summary>

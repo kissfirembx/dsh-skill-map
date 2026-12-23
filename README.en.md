@@ -2,76 +2,43 @@
 
 [中文](README.md) | English
 
-**Sort all your skills into groups, so you can find the one you need fast.**
+**Sort your skills into groups, and find the one you need at a glance.**
 
-When you install a lot of skills in DSH, their names no longer tell you what they do. This plugin adds one page called "Skill Map" to the right sidebar. It shows every skill in one place and lets you group them your own way: often-used ones together, writing ones together, planning ones together.
-
-Your groups are saved on your own computer, so upgrading the plugin will not wipe them.
+When DSH has a lot of skills, their names alone do not tell you what they do. This plugin adds a "Skill Map" page to the right sidebar: every skill in one place, grouped your way. Your groups stay on your own computer and survive upgrades.
 
 ![Skill Map demo](https://raw.githubusercontent.com/kissfirembx/dsh-skill-map/main/assets/demo-en.gif)
 
-## What it can do
+## What it does
 
-- **Make your own groups**: create, rename and drag groups. You can also drag a skill into another group.
-- **Click to copy**: click a skill card to copy `/skill-name`. Hover over a card to see two small buttons: one changes its group, the other opens details.
-- **Find things fast**: click the magnifier or press Ctrl/Cmd+K to search. Click the funnel to choose which skills this panel manages.
-- **Ask AI to tidy up**: tell "AI Organize" how you want things grouped. It only changes skills inside the current panel and leaves everything you did not mention alone.
-- **Remember what was open**: groups start collapsed. When you expand or collapse groups, that state is remembered after switching sessions or reopening the panel.
-- **See details**: each card shows a one-line explanation. Click the document icon to read the full description and the raw `SKILL.md`.
-- **Work in your language**: the panel and skill explanations follow the DSH language, and you can choose another language inside the panel.
-
-## Languages
-
-The panel works in many languages, not just Chinese and English. It comes with Chinese, English, Japanese, Spanish, French, German, Russian and Portuguese. By default it follows the language of DSH. You can also click "More" at the top right, then click "Language" to pick one yourself.
-
-The same language setting is used for the one-line and full descriptions of skills. If a skill has no description in the chosen language yet, the panel still shows its original text and offers a "Let AI fill in" button. It only asks AI when you click that button.
-
-Your own group names and panel names stay as you wrote them. Only the starter groups and new text made by AI follow the chosen language. If DSH uses a language outside the eight above, the panel buttons fall back to English, and AI-written descriptions still follow that DSH language.
+- **Make your own groups**: create, rename and drag groups; drag a skill into another group too.
+- **Click to copy**: click a card to copy `/skill-name`. Hover over it for two small buttons: change group, open details.
+- **Find it fast**: click the magnifier or press Ctrl/Cmd+K to search; click the funnel to pick which skills this panel manages.
+- **Let AI tidy up**: in "AI Organize", just say how you want things grouped. It only touches skills in the current panel and leaves the rest alone.
+- **Remembers what was open**: groups start collapsed; what you expanded stays that way after you switch sessions.
+- **Plain words**: each card has a one-line explanation; click the document icon for the full description and the raw `SKILL.md`.
+- **8 languages**: follows the DSH language by default, and you can switch it yourself.
 
 ## Install
 
-Install DSH first, version 0.3.0-rc.2 or newer.
+Install DSH first (0.3.0-rc.2 or newer).
 
-### Option 1: Install inside DSH (recommended)
+**Inside DSH (recommended)**: click "Plugins" on the left → "Add plugin" at the top right → type `@kissfire/dsh-skill-map`, leave the source as it is → click "Install". Restart DSH if it asks. A "Skill Map" tab appears in the right sidebar.
 
-No terminal needed. Just click a few times:
-
-1. Open DSH.
-2. Click "Plugins" on the left.
-3. Click "Add plugin" in the top-right corner.
-4. Type the package name `@kissfire/dsh-skill-map` into the box. Leave the install source as it is.
-5. Click "Install". After it finishes, go back to the plugin list and make sure its switch is on. If DSH asks you to restart, restart it.
-
-Then look at the DSH right sidebar: there is a new "Skill Map" tab. Open it and you are ready.
-
-You can check the [plugin page on npm](https://www.npmjs.com/package/@kissfire/dsh-skill-map) to see the latest version.
-
-### Option 2: Install with a terminal (for `dsh web`)
-
-If you use `dsh web`, you can also open a terminal, paste this line, and press Enter:
+**In a terminal** (for `dsh web`):
 
 ```sh
 dsh plugin --profile web add @kissfire/dsh-skill-map
 ```
 
-When it finishes, restart `dsh web`. The right sidebar will then have a "Skill Map" tab.
-
-### Option 3: Install the ready-made file from GitHub
-
-If the first two options do not work (for example, npm cannot be reached, or you want one fixed version), you can download the ready-built file from GitHub. This link never changes and always points at the newest release:
+**If npm is unreachable, or you want a fixed version**, use the ready-built file from GitHub:
 
 ```sh
 dsh plugin --profile web add https://github.com/kissfirembx/dsh-skill-map/releases/latest/download/kissfire-dsh-skill-map.tgz
 ```
 
-After it finishes, restart `dsh web` the same way.
+Restart `dsh web` after it finishes. No "Skill Map" tab? Make sure DSH is new enough, then fully close and reopen DSH.
 
-### Check that it worked
-
-1. Look for "Skill Map" in the DSH right sidebar.
-2. Open it. If you can see your skills and groups, it is ready. If there are no groups yet, make one yourself or click "AI Organize" to let AI sort them.
-
-If the tab does not show up, first make sure your DSH version is new enough, then fully close DSH and open it again.
+Latest version: [npm page](https://www.npmjs.com/package/@kissfire/dsh-skill-map).
 
 ## Screenshots
 
@@ -81,17 +48,13 @@ If the tab does not show up, first make sure your DSH version is new enough, the
 
 [Play the full demo video (MP4)](https://github.com/kissfirembx/dsh-skill-map/blob/main/assets/demo-en.mp4)
 
-> All skills shown in the images and video are fake demo data. No real user information is included.
+> All skills in the images and video are fake demo data. No real user information is included.
 
 ## Where data lives
 
-- Groups and panel settings live in `$DSH_HOME/skill-map/map.json`.
-- Short descriptions and one-line summaries live in `$DSH_HOME/skill-map/summaries.json`. AI-written descriptions for each language live next to it in `summaries.auto.<lang>.json`.
-- The plugin never changes your skill files; it only reads them.
+Groups and settings live in `$DSH_HOME/skill-map/map.json`; descriptions live next to it in `summaries.json`. The plugin only reads your skill files and never changes them.
 
 ## For engineers
-
-Config, routes, security rules and development commands are folded below.
 
 <details>
 <summary>Where it shows up and data files</summary>
