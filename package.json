@@ -1,7 +1,7 @@
 {
   "name": "@kissfire/dsh-skill-map",
   "description": "把 DSH 里的 skill 分好类，一眼找到要用的那个，还能用你自己的语言。",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "icon": "./icon.svg",
   "repository": {
     "type": "git",
@@ -31,6 +31,7 @@
     },
     "./src/*": "./src/*",
     "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "dsh": {
@@ -88,6 +89,7 @@
     "lib/**/*.d.ts.map",
     "cordis.patch.yml",
     "icon.svg",
+    "locale/*.json",
     "README.md",
     "README.en.md"
   ],
