@@ -27,6 +27,8 @@ Install DSH first (0.3.0-rc.2 or newer).
 
 When it finishes, a "Skill Map" tab appears in the right sidebar.
 
+![Find Skill Map in the right sidebar](https://raw.githubusercontent.com/kissfirembx/dsh-skill-map/main/assets/sidebar-tab-en.gif)
+
 **Do it yourself**: open DSH, click "Plugins" on the left → "Add plugin" at the top right → type `@kissfire/dsh-skill-map`, leave the source as it is → click "Install".
 
 **If npm is unreachable, or you want a fixed version**, use the ready-built file from GitHub:

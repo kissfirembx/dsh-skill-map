@@ -27,6 +27,8 @@ DSH 里的 skill 多了，光看名字不知道它是干什么的。这个插件
 
 装好后，右边栏会出现「技能地图」。
 
+![装好后在右侧栏找到技能地图](https://raw.githubusercontent.com/kissfirembx/dsh-skill-map/main/assets/sidebar-tab.gif)
+
 **自己动手**：打开 DSH，左边点「插件」→ 右上角「添加插件」→ 填 `@kissfire/dsh-skill-map`，安装源不用改 → 点「安装」。
 
 **npm 连不上，或想装固定版本**，用 GitHub 上打包好的文件：
