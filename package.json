@@ -1,7 +1,7 @@
 {
   "name": "@kissfire/dsh-skill-map",
   "description": "把 DSH 里的 skill 分好类，一眼找到要用的那个。",
-  "version": "0.7.3",
+  "version": "0.7.2",
   "icon": "./icon.svg",
   "repository": {
     "type": "git",
