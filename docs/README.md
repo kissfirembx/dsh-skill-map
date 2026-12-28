@@ -11,4 +11,6 @@
 ## 相关文档
 
 - [贡献指南](../CONTRIBUTING.md)
+- [更新日志](../CHANGELOG.md)
+- [安全说明](../SECURITY.md)
 - [许可证](../LICENSE)

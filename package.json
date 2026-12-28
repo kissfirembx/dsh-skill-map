@@ -52,7 +52,8 @@
   },
   "scripts": {
     "build": "tsc -b tsconfig.build.json && tsdown",
-    "publish:npm": "pnpm build && npm publish --ignore-scripts --access public --registry=https://registry.npmjs.org/",
+    "release": "node scripts/release.mjs",
+    "release:dry": "node scripts/release.mjs --dry-run",
     "prepare": "tsdown",
     "watch": "tsdown --watch",
     "test": "vitest run",
